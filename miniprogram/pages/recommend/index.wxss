@@ -617,3 +617,12 @@
   font-size: 24rpx;
   font-weight: 600;
 }
+
+.load-more-widen {
+  padding: 14rpx 32rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 106, 61, 0.10);
+  color: var(--primary);
+  font-size: 24rpx;
+  font-weight: 600;
+}

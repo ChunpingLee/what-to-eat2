@@ -21,7 +21,9 @@ import {
   buildRecommendationInput,
   createRecommendationController,
   createRecommendationSubmitter,
+  nextRadiusValue,
   toDisplayItem,
+  widenSuggest,
 } from '../../miniprogram/pages/recommend/index'
 import { FIXED_RESTAURANT_CATEGORIES } from '../../src/domain/restaurant-categories'
 
@@ -313,6 +315,53 @@ describe('recommend cloud function', () => {
     expect(result.hasMore).toBe(hasMore)
   })
 
+  function budgetFilteredSearch(pages: Place[][]): RecommendationSearchClient {
+    const meta = { sourceUpdatedAt: '2026-08-17T00:00:00.000Z', stale: false }
+    return {
+      search: vi.fn(async (query: { page?: number }) =>
+        ({ ...meta, items: pages[(query.page ?? 1) - 1] ?? [] })),
+    }
+  }
+
+  it('keeps fetching search pages until the filtered pool fills the result window', async () => {
+    // 满页搜索结果被预算硬过滤到只剩少数可展示候选：窗口 [0,10) 靠追加搜索页凑满。
+    const overBudget = { averageCost: 300 }
+    const firstPage = Array.from({ length: 25 }, (_, index) => place(index + 1, index < 5 ? {} : overBudget))
+    const secondPage = Array.from({ length: 25 }, (_, index) => place(index + 26, index < 5 ? {} : overBudget))
+    const deps = dependencies([])
+    deps.searchClient = budgetFilteredSearch([firstPage, secondPage])
+
+    const result = await createRecommendHandler(deps)({ ...request, maxMinutes: undefined })
+
+    expect(deps.searchClient.search).toHaveBeenCalledTimes(2)
+    expect(deps.searchClient.search).toHaveBeenNthCalledWith(2, expect.objectContaining({ page: 2 }))
+    expect(result.items).toHaveLength(10)
+    expect(result.hasMore).toBe(true)
+  })
+
+  it('returns the remaining candidates and stops when the search source is exhausted', async () => {
+    const overBudget = { averageCost: 300 }
+    const firstPage = Array.from({ length: 25 }, (_, index) => place(index + 1, index < 6 ? {} : overBudget))
+    const deps = dependencies([])
+    deps.searchClient = budgetFilteredSearch([firstPage, [place(26)]])
+
+    const result = await createRecommendHandler(deps)({ ...request, maxMinutes: undefined })
+
+    expect(deps.searchClient.search).toHaveBeenCalledTimes(2)
+    expect(result.items).toHaveLength(7)
+    expect(result.hasMore).toBe(false)
+  })
+
+  it('stops reporting hasMore once the last requestable page is reached', async () => {
+    const places = Array.from({ length: 95 }, (_, index) => place(index + 1))
+    const deps = dependencies(places)
+
+    const result = await createRecommendHandler(deps)({ ...request, page: 10 })
+
+    expect(result.items).toHaveLength(5)
+    expect(result.hasMore).toBe(false)
+  })
+
   it.each([0, 1.5, 11])('rejects out-of-range page %s before external calls', async page => {
     const deps = dependencies([])
 
@@ -581,6 +630,7 @@ describe('recommendation page contract', () => {
     expect(page).toContain('bindtap="onRetryLoadMore"')
     expect(page).toContain('没有更多了')
     expect(script).toContain('onReachBottom')
+    expect(page).toContain('bindtap="onWidenRadius"')
   })
 
   it('keeps expressions legal for WXML and keeps the Amap key out of the mini-program package', () => {
@@ -699,6 +749,19 @@ describe('recommendation page controller', () => {
 
     await expect(controller.locateAndRecommend(controller.beginIntent(), input, async () => center))
       .resolves.toMatchObject({ status: 'success', center })
+  })
+
+  it('suggests the next larger radius only when a short page ends the results', () => {
+    expect(nextRadiusValue(1_000)).toBe(3_000)
+    expect(nextRadiusValue(10_000)).toBe(0)
+    // 不足整数页且无法再翻页 → 建议扩大半径。
+    expect(widenSuggest(false, 6, 5_000)).toBe(10_000)
+    expect(widenSuggest(false, 15, 3_000)).toBe(5_000)
+    // 整数页收尾、还能翻页、空结果或已是最大半径 → 不建议。
+    expect(widenSuggest(false, 20, 3_000)).toBe(0)
+    expect(widenSuggest(true, 6, 5_000)).toBe(0)
+    expect(widenSuggest(false, 0, 5_000)).toBe(0)
+    expect(widenSuggest(false, 6, 10_000)).toBe(0)
   })
 
   it('appends the next page without duplicates and continues rank numbering', () => {

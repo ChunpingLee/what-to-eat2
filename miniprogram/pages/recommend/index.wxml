@@ -164,6 +164,7 @@
     </view>
     <view wx:elif="{{loadMoreError}}" class="load-more-error" bindtap="onRetryLoadMore">{{loadMoreError}}</view>
     <view wx:elif="{{hasMore}}" class="load-more-hint">上滑加载更多</view>
+    <view wx:elif="{{widenRadiusMeters > 0}}" class="load-more-widen" bindtap="onWidenRadius">{{radiusMeters / 1000}} 公里内符合的餐厅只有 {{items.length}} 家，扩大到 {{widenRadiusMeters / 1000}} 公里试试</view>
     <view wx:else class="load-more-done">没有更多了</view>
   </view>
 </view>

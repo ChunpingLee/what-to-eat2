@@ -53,6 +53,8 @@ interface RecommendationData {
   hasMore: boolean
   loadingMore: boolean
   loadMoreError: string
+  /** 结果不足一页且无法再翻页时，建议切换到的更大半径（0 = 无建议）。 */
+  widenRadiusMeters: number
 }
 
 interface DatasetEvent {
@@ -92,6 +94,7 @@ interface RecommendationPage {
   onTravelMode(event: DatasetEvent): void
   onRecommend(): void
   onManualLocation(): void
+  onWidenRadius(): void
   beginRecommendation(locate: typeof getCurrentLocation): void
   runRecommendation(intent: number, input: RecommendationInput, locate: typeof getCurrentLocation): Promise<void>
   loadMore(): Promise<void>
@@ -101,6 +104,20 @@ interface RecommendationPage {
 }
 
 const radiusValues = [1_000, 3_000, 5_000, 10_000]
+/** 与云函数 RESULT_PAGE_SIZE 对齐：不足整数页说明候选源已在本半径内穷尽。 */
+const RECOMMEND_PAGE_SIZE = 10
+
+/** 下一档更大的搜索半径；已是最大档则返回 0。 */
+export function nextRadiusValue(current: number): number {
+  const index = radiusValues.indexOf(current)
+  return index >= 0 && index < radiusValues.length - 1 ? radiusValues[index + 1] : 0
+}
+
+/** 无法再翻页且结果不足整数页时，给出「扩大半径」建议（spec：变更条件需用户确认）。 */
+export function widenSuggest(hasMore: boolean, itemCount: number, radiusMeters: number): number {
+  if (hasMore || itemCount === 0 || itemCount % RECOMMEND_PAGE_SIZE === 0) return 0
+  return nextRadiusValue(radiusMeters)
+}
 const travelValues: Array<{ label: string; value: TravelMode }> = [
   { label: '步行', value: 'walking' },
   { label: '骑行', value: 'bicycling' },
@@ -348,6 +365,7 @@ const initialData: RecommendationData = {
   hasMore: false,
   loadingMore: false,
   loadMoreError: '',
+  widenRadiusMeters: 0,
 }
 
 if (typeof Page === 'function') {
@@ -442,6 +460,16 @@ if (typeof Page === 'function') {
       this.beginRecommendation(chooseManualLocation)
     },
 
+    onWidenRadius(this: RecommendationPage) {
+      const next = nextRadiusValue(this.data.radiusMeters)
+      if (!next || this.data.status === 'loading') return
+      // 复用上次查询中心（手动选点不变回定位），仅扩大半径重新搜索。
+      const center = this.lastQuery?.center
+      this.setData({ radiusMeters: next, radiusOptions: radiusOptions(next) })
+      this.refreshFilterSummary()
+      this.beginRecommendation(center ? () => Promise.resolve(center) : getCurrentLocation)
+    },
+
     beginRecommendation(this: RecommendationPage, locate: typeof getCurrentLocation) {
       if (this.data.status === 'loading') return
       const intent = controller.beginIntent()
@@ -454,7 +482,7 @@ if (typeof Page === 'function') {
       this.lastQuery = undefined
       this.setData({
         status: 'loading', items: [], stale: false, errorMessage: '',
-        hasMore: false, loadingMore: false, loadMoreError: '',
+        hasMore: false, loadingMore: false, loadMoreError: '', widenRadiusMeters: 0,
       })
       void submitter.run(() => this.runRecommendation(intent, input, locate))
     },
@@ -481,6 +509,7 @@ if (typeof Page === 'function') {
           stale: result.stale,
           sourceUpdatedAt: result.sourceUpdatedAt,
           hasMore: result.hasMore === true,
+          widenRadiusMeters: widenSuggest(result.hasMore === true, items.length, input.radiusMeters),
         })
       } catch (error) {
         this.setData({ status: 'error', errorMessage: visibleError(error) })
@@ -500,7 +529,12 @@ if (typeof Page === 'function') {
           if (!controller.isCurrent(intent)) return
           const added = appendDisplayItems(this.data.items, result.items, displayCtx(query.input))
           query.page = page
-          this.setData({ items: [...this.data.items, ...added], hasMore: result.hasMore === true })
+          const total = this.data.items.length + added.length
+          this.setData({
+            items: [...this.data.items, ...added],
+            hasMore: result.hasMore === true,
+            widenRadiusMeters: widenSuggest(result.hasMore === true, total, query.input.radiusMeters),
+          })
           if (added.length > 0 || result.hasMore !== true) break
         }
       } catch (error) {

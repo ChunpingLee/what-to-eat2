@@ -189,30 +189,53 @@ export function createRecommendHandler(deps: {
     // 翻页请求累积读取第 1..N 页（前页通常命中缓存）：按合并后的候选全局排序，
     // 第 N 页取 [(N-1)*10, (N-1)*10+20)，避免跳过前页候选池中的第 11-20 名。
     const pageIndex = request.page ?? 1
-    const searchResults = await Promise.all(Array.from({ length: pageIndex }, (_, index) =>
-      deps.searchClient.search({
-        ...searchFilter(request),
-        center: request.center,
-        city: '',
-        radiusMeters: request.radiusMeters,
-        ...(index > 0 ? { page: index + 1 } : {}),
-      })))
-    const latest = searchResults[searchResults.length - 1]
+    const offset = (pageIndex - 1) * RESULT_PAGE_SIZE
+    // 无 maxMinutes 时 travelMinutes 不参与打分与过滤，窗口收敛到返回页大小即可。
+    const routeWindowSize = request.maxMinutes === undefined ? RESULT_PAGE_SIZE : ROUTE_CANDIDATE_WINDOW
+
+    const fetchSearchPage = (page: number) => deps.searchClient.search({
+      ...searchFilter(request),
+      center: request.center,
+      city: '',
+      radiusMeters: request.radiusMeters,
+      ...(page > 1 ? { page } : {}),
+    })
     const seenPoiIds = new Set<string>()
-    const searched = searchResults.flatMap(result => result.items.filter(place => {
-      if (seenPoiIds.has(place.poiId)) return false
-      seenPoiIds.add(place.poiId)
-      return true
-    }))
-    const candidates = searched
+    const searched: Place[] = []
+    const mergePage = (result: PlaceSearchResult): void => {
+      for (const place of result.items) {
+        if (seenPoiIds.has(place.poiId)) continue
+        seenPoiIds.add(place.poiId)
+        searched.push(place)
+      }
+    }
+    const filterPool = () => searched
       .map(place => ({ place, distanceMeters: distanceMeters(request.center, place.location) }))
       .filter(candidate => candidate.distanceMeters <= request.radiusMeters
         && matchesPreference(candidate.place, request)
         && matchesBudget(candidate.place, request.budget))
 
-    const offset = (pageIndex - 1) * RESULT_PAGE_SIZE
-    // 无 maxMinutes 时 travelMinutes 不参与打分与过滤，窗口收敛到返回页大小即可。
-    const routeWindowSize = request.maxMinutes === undefined ? RESULT_PAGE_SIZE : ROUTE_CANDIDATE_WINDOW
+    const searchResults: PlaceSearchResult[] = []
+    searchResults.push(...await Promise.all(
+      Array.from({ length: pageIndex }, (_, index) => fetchSearchPage(index + 1))))
+    for (const result of searchResults) mergePage(result)
+    let candidates = filterPool()
+    // 高德相邻页会重复返回、硬过滤会进一步缩减满页搜索结果：候选池盖不住本页窗口时
+    // 继续向后翻搜索页，凑满窗口、源穷尽或达到页数上限为止，保证每次上滑尽量拿满一页。
+    while (searchResults.length < MAX_REQUEST_PAGE
+      && searchResults[searchResults.length - 1].items.length >= SEARCH_PAGE_SIZE
+      && candidates.length < offset + routeWindowSize) {
+      let result: PlaceSearchResult
+      try {
+        result = await fetchSearchPage(searchResults.length + 1)
+      } catch {
+        break // 补页失败不让整个请求失败：用现有池子返回已排好名的一页。
+      }
+      searchResults.push(result)
+      mergePage(result)
+      candidates = filterPool()
+    }
+    const latest = searchResults[searchResults.length - 1]
     const preRanked = rankRecommendations(candidates, request).slice(offset, offset + routeWindowSize)
     const routeCandidates: RecommendationCandidate[] = preRanked.map(item => ({
       place: item.place,
@@ -261,7 +284,11 @@ export function createRecommendHandler(deps: {
       items,
       stale: latest.stale,
       sourceUpdatedAt: latest.sourceUpdatedAt,
-      hasMore: latest.items.length >= SEARCH_PAGE_SIZE,
+      // 窗口之后仍有候选、或搜索源未穷尽时才允许继续上滑；页号达到上限后必须收敛，
+      // 否则下一次翻页会被 validPage 直接拒绝，客户端陷入「加载更多失败」重试循环。
+      hasMore: pageIndex < MAX_REQUEST_PAGE
+        && (candidates.length > offset + RESULT_PAGE_SIZE
+          || latest.items.length >= SEARCH_PAGE_SIZE),
     }
   }
 }
