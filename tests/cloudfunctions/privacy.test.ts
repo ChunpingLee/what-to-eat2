@@ -31,9 +31,19 @@ describe('private place sharing', () => {
     const publicPlace = {
       poiId: 'p1', name: '示例餐厅', address: '人民路 1 号',
       location: { latitude: 31.23, longitude: 121.47 }, categories: ['餐饮'],
+      openingHours: '10:00-22:00', phone: '021-12345678',
     }
     const repo = {
-      findPublicByPoiId: vi.fn().mockResolvedValue({ ...publicPlace, owner: 'u1', note: '私密备注', _openid: 'u1' }),
+      findPublicByPoiId: vi.fn().mockResolvedValue({
+        ...publicPlace,
+        owner: 'u1',
+        note: '私密备注',
+        verdict: 'avoid',
+        recommendedDishes: ['私密菜'],
+        tencentPoiId: 'tx-1',
+        fusedAt: '2026-12-01T00:00:00.000Z',
+        _openid: 'u1',
+      }),
     }
     const handler = createSharePlaceHandler({ repo })
 

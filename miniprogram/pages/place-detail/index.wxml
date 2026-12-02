@@ -38,12 +38,44 @@
       <text class="cat" wx:for="{{place.categories}}" wx:key="*this">{{item}}</text>
     </view>
 
+    <view wx:if="{{place.openingHours || place.phone}}" class="card info-extra">
+      <view wx:if="{{place.openingHours}}" class="info-extra-row">
+        <text class="info-extra-label">营业时间</text>
+        <text class="info-extra-val">{{place.openingHours}}</text>
+      </view>
+      <view wx:if="{{place.phone}}" class="info-extra-row">
+        <text class="info-extra-label">联系电话</text>
+        <text class="info-extra-val">{{place.phone}}</text>
+      </view>
+    </view>
+
     <view class="actions">
       <button class="btn-primary" bindtap="onOpenLocation">🗺 打开地图导航</button>
       <button class="btn-ghost" loading="{{adding}}" disabled="{{adding || favoriteAdded}}" bindtap="onAddFavorite">
         {{favoriteAdded ? '✓ 已加入想吃' : '🤍 加入想吃'}}
       </button>
       <button class="share-btn" open-type="share">分享这家店给朋友</button>
+    </view>
+
+    <view wx:if="{{favoriteAdded}}" class="card notes-card">
+      <view class="notes-head">
+        <view class="notes-title">我的美食笔记</view>
+        <view class="notes-privacy">仅自己可见</view>
+      </view>
+
+      <view class="mood-chips">
+        <button wx:for="{{moodOptions}}" wx:key="value" class="chip {{mood === item.value ? 'active' : ''}}" data-mood="{{item.value}}" bindtap="onMoodSelect">{{item.label}}</button>
+      </view>
+
+      <view class="note-label">必点菜 / 推荐菜</view>
+      <input class="input note-input" placeholder="如：手切鲜牛肉 炸腐竹（空格或顿号分隔）" value="{{dishesText}}" bindinput="onDishesInput" />
+
+      <view class="note-label">种草 / 打卡备注</view>
+      <textarea class="input note-textarea" placeholder="记下为什么想吃、哪道菜别踩雷…" value="{{noteText}}" maxlength="200" bindinput="onNoteInput" />
+
+      <button class="btn-primary note-save" loading="{{savingNote}}" disabled="{{savingNote}}" bindtap="onSaveNote">保存笔记</button>
+      <view wx:if="{{saveFeedback}}" class="notice note-saved">{{saveFeedback}}</view>
+      <button class="remove-fav-btn" loading="{{removing}}" disabled="{{removing}}" bindtap="onRemoveFavorite">移出想吃清单</button>
     </view>
 
     <view wx:if="{{errorMessage}}" class="error">{{errorMessage}}</view>

@@ -12,6 +12,29 @@ function createFavoritesHandler(deps) {
             throw new Error('UNAUTHENTICATED');
         if (event.action === 'list')
             return deps.repo.list(openid);
+        if (event.action === 'listDetailed') {
+            if (deps.repo.listDetailed)
+                return deps.repo.listDetailed(openid);
+            const legacy = await deps.repo.list(openid);
+            return {
+                entries: legacy.items.map(place => ({ place, meta: { status: 'want' } })),
+                unresolved: legacy.unresolved,
+            };
+        }
+        if (event.action === 'get') {
+            const poiId = typeof event.poiId === 'string' ? event.poiId.trim() : '';
+            if (!poiId)
+                return { favorite: undefined };
+            const favorite = deps.repo.get ? await deps.repo.get(openid, poiId) : undefined;
+            return { favorite };
+        }
+        if (event.action === 'update') {
+            const poiId = typeof event.poiId === 'string' ? event.poiId.trim() : '';
+            if (!poiId || !deps.repo.update)
+                throw new Error('FAVORITE_NOT_FOUND');
+            const meta = await deps.repo.update(openid, poiId, event.patch ?? {});
+            return { poiId, meta };
+        }
         if (event.action === 'remove') {
             await deps.repo.remove(openid, event.poiId);
             return { removed: event.poiId };

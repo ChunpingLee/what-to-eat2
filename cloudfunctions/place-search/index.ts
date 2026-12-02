@@ -1,13 +1,20 @@
 import { createAmapClient, type PlaceSearchQuery } from './amap-client'
 import { createCloudBaseSearchCache, createPlaceSearchService, type CloudBaseCacheDatabase } from './cache'
 import { SafeError, safePlaceSearchError } from '../../src/shared/errors'
+import type { GeoPoint } from '../../src/shared/types'
 import { selectCloudBaseSdk } from '../shared/cloudbase-sdk'
-import { createCloudBasePublicPlaceStore, type PublicPlacesDatabase } from '../shared/public-places'
+import { createTencentPoiFuser, needsTencentFusion, reverseGeocode } from '../shared/lbs-fusion'
+import { createCloudBasePublicPlaceStore, normalizedPublicPlace, type PublicPlacesDatabase } from '../shared/public-places'
 
 interface CloudBaseSdk {
   SYMBOL_CURRENT_ENV: unknown
   init(options: { env: unknown }): { database(): CloudBaseCacheDatabase & PublicPlacesDatabase }
 }
+
+type PlaceSearchEvent =
+  | PlaceSearchQuery
+  | { action: 'regeo'; center: GeoPoint }
+  | { action: 'fuse'; poiId: string }
 
 export const PLACE_SEARCH_BUILD_ID = 'place-search-20260818-shared-sdk-v6'
 export const PLACE_SEARCH_CLOUDBASE_ENV = 'cloud1-d9gwjmdaj73a7dc0d'
@@ -30,24 +37,51 @@ function safeEntryError(error: unknown, entryStage: EntryStage) {
 }
 
 export async function main(
-  event: PlaceSearchQuery,
+  event: PlaceSearchEvent,
   _context: unknown,
   injected?: unknown,
 ) {
   let entryStage: EntryStage = 'SDK_INIT'
   try {
+    const record = typeof event === 'object' && event !== null ? event as unknown as Record<string, unknown> : undefined
+    if (record?.action === 'regeo') {
+      entryStage = 'SERVICE_CALL'
+      const result = await reverseGeocode((event as { action: 'regeo'; center: GeoPoint }).center)
+      return {
+        city: result?.city ?? '',
+        ...(result?.district ? { district: result.district } : {}),
+        ...(result?.formattedAddress ? { formattedAddress: result.formattedAddress } : {}),
+        ...(result?.source ? { source: result.source } : {}),
+      }
+    }
+
     const sdk = selectCloudBaseSdk<CloudBaseSdk>(injected)
     const cloudbase = sdk.init({ env: PLACE_SEARCH_CLOUDBASE_ENV })
     entryStage = 'DATABASE_INIT'
     const database = cloudbase.database()
     entryStage = 'ADAPTER_INIT'
+    const places = createCloudBasePublicPlaceStore(database)
+    if (record?.action === 'fuse') {
+      entryStage = 'SERVICE_CALL'
+      const poiId = typeof record.poiId === 'string' ? record.poiId.trim() : ''
+      if (!poiId) return { place: undefined }
+      const existing = normalizedPublicPlace(await places.findPublicByPoiId(poiId))
+      if (!existing) return { place: undefined }
+      if (!needsTencentFusion(existing)) return { place: existing }
+      const fused = await createTencentPoiFuser().fuse(existing)
+      if (fused !== existing) {
+        await places.upsertMany([fused], fused.fusedAt ?? new Date().toISOString()).catch(() => undefined)
+      }
+      return { place: fused }
+    }
+
     const service = createPlaceSearchService({
       client: createAmapClient(),
       cache: createCloudBaseSearchCache(database),
-      places: createCloudBasePublicPlaceStore(database),
+      places,
     })
     entryStage = 'SERVICE_CALL'
-    return await service.searchPlaces(event)
+    return await service.searchPlaces(event as PlaceSearchQuery)
   } catch (error) {
     const safe = safeEntryError(error, entryStage)
     const record = safe as unknown as Record<string, unknown>

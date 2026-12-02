@@ -1,6 +1,19 @@
-import type { Place } from '../../shared/favorites'
+import type {
+  FavoriteMeta,
+  FavoriteStatus,
+  FavoriteUpdatePatch,
+  FavoriteVerdict,
+  Place,
+} from '../../shared/favorites'
 import type { FavoriteBatchResult } from '../../services/cloud'
-import { addFavoriteBatch, resolveSharedPlace } from '../../services/cloud'
+import {
+  addFavoriteBatch,
+  fusePublicPlace,
+  getFavoriteMeta,
+  removeFavorite,
+  resolveSharedPlace,
+  updateFavorite,
+} from '../../services/cloud'
 import { buildShareDetailPath, validateSharePoiId } from '../../shared/share'
 
 export interface ShareOptions { v: 1; poiId: string }
@@ -20,6 +33,10 @@ export function sharePathFor(poiId: string) {
 export function createPlaceDetailController(api: {
   resolveSharedPlace(payload: ShareOptions): Promise<Place>
   addFavoriteBatch(poiIds: string[]): Promise<FavoriteBatchResult>
+  getFavoriteMeta?(poiId: string): Promise<FavoriteMeta | undefined>
+  updateFavorite?(poiId: string, patch: FavoriteUpdatePatch): Promise<FavoriteMeta>
+  removeFavorite?(poiId: string): Promise<{ removed: string }>
+  fusePublicPlace?(poiId: string): Promise<Place | undefined>
 }) {
   let loadedPlace: Place | undefined
   return {
@@ -31,10 +48,41 @@ export function createPlaceDetailController(api: {
       if (!loadedPlace) throw new Error('PLACE_NOT_LOADED')
       return api.addFavoriteBatch([loadedPlace.poiId])
     },
+    async loadMyFavorite() {
+      if (!loadedPlace || !api.getFavoriteMeta) return undefined
+      return api.getFavoriteMeta(loadedPlace.poiId)
+    },
+    async saveMyFavorite(patch: FavoriteUpdatePatch) {
+      if (!loadedPlace || !api.updateFavorite) throw new Error('FAVORITE_UPDATE_UNAVAILABLE')
+      return api.updateFavorite(loadedPlace.poiId, patch)
+    },
+    async removeMyFavorite() {
+      if (!loadedPlace || !api.removeFavorite) throw new Error('FAVORITE_REMOVE_UNAVAILABLE')
+      return api.removeFavorite(loadedPlace.poiId)
+    },
+    async fusePlace() {
+      if (!loadedPlace || !api.fusePublicPlace) return undefined
+      const fused = await api.fusePublicPlace(loadedPlace.poiId)
+      if (fused) loadedPlace = fused
+      return fused
+    },
   }
 }
 
 type DetailStatus = 'loading' | 'ready' | 'error'
+type NoteMood = 'want' | 'love' | 'ok' | 'avoid'
+
+interface MoodOption {
+  value: NoteMood
+  label: string
+}
+
+const MOOD_OPTIONS: readonly MoodOption[] = [
+  { value: 'want', label: '想去吃' },
+  { value: 'love', label: '红榜·还想吃' },
+  { value: 'ok', label: '吃过·一般' },
+  { value: 'avoid', label: '避雷' },
+]
 
 interface DetailData {
   status: DetailStatus
@@ -42,29 +90,87 @@ interface DetailData {
   categoriesText: string
   adding: boolean
   favoriteAdded: boolean
+  mood: NoteMood
+  moodOptions: readonly MoodOption[]
+  dishesText: string
+  noteText: string
+  savingNote: boolean
+  saveFeedback: string
+  removing: boolean
   errorMessage: string
+}
+
+interface InputEvent {
+  detail: { value?: unknown }
+}
+
+interface MoodEvent {
+  currentTarget: { dataset: { mood?: unknown } }
 }
 
 interface PlaceDetailPage {
   data: DetailData
+  /** Non-reactive input store: writing here keeps iOS same-layer inputs stable. */
+  values?: { dishesText: string; noteText: string }
   setData(data: Partial<DetailData>): void
   onLoad(options: Record<string, unknown>): void
+  applyFavoriteMeta(meta?: FavoriteMeta): void
   onOpenLocation(): void
   onAddFavorite(): Promise<void>
+  onMoodSelect(event: MoodEvent): void
+  onDishesInput(event: InputEvent): void
+  onNoteInput(event: InputEvent): void
+  onSaveNote(): Promise<void>
+  onRemoveFavorite(): Promise<void>
   onShareAppMessage(): MiniProgramShareMessage
 }
 
-const controller = createPlaceDetailController({ resolveSharedPlace, addFavoriteBatch })
+const controller = createPlaceDetailController({
+  resolveSharedPlace,
+  addFavoriteBatch,
+  getFavoriteMeta,
+  updateFavorite,
+  removeFavorite,
+  fusePublicPlace,
+})
 
 function visibleError(error: unknown) {
   return error instanceof Error && error.message ? error.message : '操作失败，请稍后重试'
 }
 
+function moodFromMeta(meta: FavoriteMeta): NoteMood {
+  if (meta.verdict === 'love' || meta.verdict === 'ok' || meta.verdict === 'avoid') return meta.verdict
+  return 'want'
+}
+
+function patchFromMood(mood: NoteMood): { status: FavoriteStatus; verdict: FavoriteVerdict | null } {
+  if (mood === 'want') return { status: 'want', verdict: null }
+  return { status: 'visited', verdict: mood }
+}
+
+function parseDishes(raw: string): string[] {
+  return [...new Set(raw.split(/[\s,，、/]+/).map(item => item.trim()).filter(Boolean))].slice(0, 10)
+}
+
 if (typeof Page === 'function') {
   Page<PlaceDetailPage>({
-    data: { status: 'loading', categoriesText: '', adding: false, favoriteAdded: false, errorMessage: '' },
+    data: {
+      status: 'loading',
+      categoriesText: '',
+      adding: false,
+      favoriteAdded: false,
+      mood: 'want',
+      moodOptions: MOOD_OPTIONS,
+      dishesText: '',
+      noteText: '',
+      savingNote: false,
+      saveFeedback: '',
+      removing: false,
+      errorMessage: '',
+    },
 
     onLoad(this: PlaceDetailPage, options: Record<string, unknown>) {
+      this.values = { dishesText: '', noteText: '' }
       let payload: ShareOptions
       try { payload = parseShareOptions(options) } catch (error) {
         this.setData({ status: 'error', errorMessage: visibleError(error) })
@@ -72,7 +178,30 @@ if (typeof Page === 'function') {
       }
       void controller.load(payload).then(place => {
         this.setData({ status: 'ready', place, categoriesText: place.categories?.join('、') || '', errorMessage: '' })
+        void controller.loadMyFavorite().then(meta => this.applyFavoriteMeta(meta)).catch(() => undefined)
+        void controller.fusePlace().then(fused => {
+          if (fused) {
+            this.setData({ place: fused, categoriesText: fused.categories?.join('、') || '' })
+          }
+        }).catch(() => undefined)
       }).catch(error => this.setData({ status: 'error', errorMessage: visibleError(error) }))
+    },
+
+    applyFavoriteMeta(this: PlaceDetailPage, meta?: FavoriteMeta) {
+      if (!meta) {
+        this.values = { dishesText: '', noteText: '' }
+        this.setData({ favoriteAdded: false, mood: 'want', dishesText: '', noteText: '' })
+        return
+      }
+      const dishesText = meta.recommendedDishes?.join('、') ?? ''
+      const noteText = meta.note ?? ''
+      this.values = { dishesText, noteText }
+      this.setData({
+        favoriteAdded: true,
+        mood: moodFromMeta(meta),
+        dishesText,
+        noteText,
+      })
     },
 
     onOpenLocation(this: PlaceDetailPage) {
@@ -96,10 +225,66 @@ if (typeof Page === 'function') {
         const succeeded = result.created.includes(poiId) || result.existing.includes(poiId)
         this.setData({ favoriteAdded: succeeded })
         if (!succeeded) throw new Error(result.failed[0]?.code || 'FAVORITE_WRITE_FAILED')
+        void controller.loadMyFavorite().then(meta => this.applyFavoriteMeta(meta)).catch(() => undefined)
       } catch (error) {
         this.setData({ errorMessage: visibleError(error) })
       } finally {
         this.setData({ adding: false })
+      }
+    },
+
+    onMoodSelect(this: PlaceDetailPage, event: MoodEvent) {
+      const mood = event.currentTarget.dataset.mood
+      if (mood !== 'want' && mood !== 'love' && mood !== 'ok' && mood !== 'avoid') return
+      this.setData({ mood, saveFeedback: '' })
+    },
+
+    onDishesInput(this: PlaceDetailPage, event: InputEvent) {
+      this.values!.dishesText = typeof event.detail.value === 'string' ? event.detail.value : ''
+    },
+
+    onNoteInput(this: PlaceDetailPage, event: InputEvent) {
+      this.values!.noteText = typeof event.detail.value === 'string' ? event.detail.value : ''
+    },
+
+    async onSaveNote(this: PlaceDetailPage) {
+      if (this.data.savingNote || !this.data.favoriteAdded) return
+      this.setData({ savingNote: true, saveFeedback: '', errorMessage: '' })
+      try {
+        const dishes = parseDishes(this.values!.dishesText)
+        const note = this.values!.noteText.trim()
+        const updated = await controller.saveMyFavorite({
+          ...patchFromMood(this.data.mood),
+          recommendedDishes: dishes,
+          note: note || null,
+        })
+        this.applyFavoriteMeta(updated)
+        this.setData({ saveFeedback: '笔记已保存（仅自己可见）' })
+      } catch (error) {
+        this.setData({ errorMessage: visibleError(error) })
+      } finally {
+        this.setData({ savingNote: false })
+      }
+    },
+
+    async onRemoveFavorite(this: PlaceDetailPage) {
+      if (this.data.removing || !this.data.favoriteAdded) return
+      const modal = await wx.showModal({
+        title: '移出想吃清单？',
+        content: '移出后将清除你对这家店的个人笔记和评价。',
+        confirmText: '确认移出',
+        confirmColor: '#b91c1c',
+      })
+      if (!modal.confirm) return
+      this.setData({ removing: true, errorMessage: '' })
+      try {
+        await controller.removeMyFavorite()
+        this.applyFavoriteMeta(undefined)
+        this.setData({ saveFeedback: '' })
+      } catch (error) {
+        this.setData({ errorMessage: visibleError(error) })
+      } finally {
+        this.setData({ removing: false })
       }
     },
 

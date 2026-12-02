@@ -7,8 +7,8 @@
   <view class="card form-card">
     <view class="field-label">餐厅名称</view>
     <input class="input" placeholder="例如：海底捞" value="{{keywords}}" bindinput="onKeywordInput" />
-    <view class="field-label">城市</view>
-    <input class="input" placeholder="例如：上海" value="{{city}}" bindinput="onCityInput" />
+    <view class="field-label">城市（自动定位，可修改）</view>
+    <input class="input" placeholder="自动识别当前城市，可留空或修改" value="{{city}}" bindinput="onCityInput" />
     <button class="btn-primary cta" loading="{{status === 'searching'}}" bindtap="onSearch">🔍 搜索附近分店</button>
     <button class="btn-ghost cta-ghost" bindtap="onManualLocation">手动选择搜索地点</button>
   </view>

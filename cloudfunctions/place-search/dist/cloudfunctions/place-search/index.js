@@ -6,6 +6,7 @@ const amap_client_1 = require("./amap-client");
 const cache_1 = require("./cache");
 const errors_1 = require("../../src/shared/errors");
 const cloudbase_sdk_1 = require("../shared/cloudbase-sdk");
+const lbs_fusion_1 = require("../shared/lbs-fusion");
 const public_places_1 = require("../shared/public-places");
 exports.PLACE_SEARCH_BUILD_ID = 'place-search-20260818-shared-sdk-v6';
 exports.PLACE_SEARCH_CLOUDBASE_ENV = 'cloud1-d9gwjmdaj73a7dc0d';
@@ -25,15 +26,43 @@ function safeEntryError(error, entryStage) {
 async function main(event, _context, injected) {
     let entryStage = 'SDK_INIT';
     try {
+        const record = typeof event === 'object' && event !== null ? event : undefined;
+        if (record?.action === 'regeo') {
+            entryStage = 'SERVICE_CALL';
+            const result = await (0, lbs_fusion_1.reverseGeocode)(event.center);
+            return {
+                city: result?.city ?? '',
+                ...(result?.district ? { district: result.district } : {}),
+                ...(result?.formattedAddress ? { formattedAddress: result.formattedAddress } : {}),
+                ...(result?.source ? { source: result.source } : {}),
+            };
+        }
         const sdk = (0, cloudbase_sdk_1.selectCloudBaseSdk)(injected);
         const cloudbase = sdk.init({ env: exports.PLACE_SEARCH_CLOUDBASE_ENV });
         entryStage = 'DATABASE_INIT';
         const database = cloudbase.database();
         entryStage = 'ADAPTER_INIT';
+        const places = (0, public_places_1.createCloudBasePublicPlaceStore)(database);
+        if (record?.action === 'fuse') {
+            entryStage = 'SERVICE_CALL';
+            const poiId = typeof record.poiId === 'string' ? record.poiId.trim() : '';
+            if (!poiId)
+                return { place: undefined };
+            const existing = (0, public_places_1.normalizedPublicPlace)(await places.findPublicByPoiId(poiId));
+            if (!existing)
+                return { place: undefined };
+            if (!(0, lbs_fusion_1.needsTencentFusion)(existing))
+                return { place: existing };
+            const fused = await (0, lbs_fusion_1.createTencentPoiFuser)().fuse(existing);
+            if (fused !== existing) {
+                await places.upsertMany([fused], fused.fusedAt ?? new Date().toISOString()).catch(() => undefined);
+            }
+            return { place: fused };
+        }
         const service = (0, cache_1.createPlaceSearchService)({
             client: (0, amap_client_1.createAmapClient)(),
             cache: (0, cache_1.createCloudBaseSearchCache)(database),
-            places: (0, public_places_1.createCloudBasePublicPlaceStore)(database),
+            places,
         });
         entryStage = 'SERVICE_CALL';
         return await service.searchPlaces(event);

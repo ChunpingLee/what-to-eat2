@@ -173,3 +173,102 @@
   justify-content: center;
   border: 2rpx dashed #F3C9A8;
 }
+
+/* ---------- 补充公开信息 ---------- */
+.info-extra {
+  margin-top: 24rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.info-extra-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20rpx;
+  font-size: 26rpx;
+}
+
+.info-extra-label {
+  color: var(--sub);
+  flex-shrink: 0;
+}
+
+.info-extra-val {
+  color: var(--title);
+  text-align: right;
+  word-break: break-all;
+}
+
+/* ---------- 个人美食笔记 ---------- */
+.notes-card {
+  margin-top: 28rpx;
+}
+
+.notes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.notes-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: var(--title);
+}
+
+.notes-privacy {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: var(--tag-soft);
+  color: var(--sub);
+  font-size: 20rpx;
+}
+
+.mood-chips {
+  margin-top: 20rpx;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.note-label {
+  margin-top: 24rpx;
+  margin-bottom: 10rpx;
+  font-size: 24rpx;
+  color: var(--sub);
+}
+
+.note-input {
+  width: 100%;
+}
+
+.note-textarea {
+  width: 100%;
+  height: 160rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 24rpx;
+  line-height: 1.5;
+}
+
+.note-save {
+  margin-top: 28rpx;
+}
+
+.note-saved {
+  text-align: center;
+}
+
+.remove-fav-btn {
+  margin-top: 20rpx;
+  width: 100%;
+  height: 80rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999rpx;
+  font-size: 26rpx;
+  color: var(--danger);
+  border: 2rpx solid #F5C6C2;
+}

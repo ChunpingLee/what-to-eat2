@@ -1,7 +1,13 @@
 import { distanceMeters } from '../../shared/geo'
 import type { GeoPoint } from '../../shared/types'
 import { applyBatchResult, type BranchItem, type FavoriteBatchResult } from '../../components/branch-picker/index'
-import { addFavoriteBatch, listFavorites, searchPlaces, type PlaceSearchResult } from '../../services/cloud'
+import {
+  addFavoriteBatch,
+  listFavorites,
+  reverseGeocodeCity,
+  searchPlaces,
+  type PlaceSearchResult,
+} from '../../services/cloud'
 import type { Place } from '../../shared/favorites'
 import { chooseManualLocation, getCurrentLocation } from '../../services/location'
 
@@ -142,6 +148,16 @@ if (typeof Page === 'function') {
       const prefill = searchPrefill(options)
       this.values = { keywords: prefill.keywords, city: prefill.city }
       if (prefill.keywords || prefill.city) this.setData(prefill)
+      if (!prefill.city) {
+        void getCurrentLocation()
+          .then(center => reverseGeocodeCity(center))
+          .then(geo => {
+            if (!geo.city || this.values?.city.trim()) return
+            this.values!.city = geo.city
+            this.setData({ city: geo.city })
+          })
+          .catch(() => undefined)
+      }
       void controller.refreshFavorites().catch(error => {
         if (this.data.status === 'idle') {
           this.setData({ status: 'error', errorMessage: `无法确认已有收藏：${visibleError(error)}` })
@@ -159,8 +175,8 @@ if (typeof Page === 'function') {
 
     onSearch(this: PlaceSearchPage) {
       const intent = controller.beginIntent()
-      if (!this.values!.keywords.trim() || !this.values!.city.trim()) {
-        this.setData({ status: 'error', errorMessage: '请填写餐厅名称和城市' })
+      if (!this.values!.keywords.trim()) {
+        this.setData({ status: 'error', errorMessage: '请填写餐厅名称' })
         return
       }
       this.beginSearch(intent, getCurrentLocation)
@@ -168,8 +184,8 @@ if (typeof Page === 'function') {
 
     onManualLocation(this: PlaceSearchPage) {
       const intent = controller.beginIntent()
-      if (!this.values!.keywords.trim() || !this.values!.city.trim()) {
-        this.setData({ status: 'error', errorMessage: '请填写餐厅名称和城市' })
+      if (!this.values!.keywords.trim()) {
+        this.setData({ status: 'error', errorMessage: '请填写餐厅名称' })
         return
       }
       this.beginSearch(intent, chooseManualLocation)

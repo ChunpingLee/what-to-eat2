@@ -65,3 +65,38 @@ it('keeps out-of-range favorites when the radius is set to all (0), still sorted
     items: [{ poiId: 'near' }, { poiId: 'far' }],
   })
 })
+
+it('filters detailed favorite entries by status/verdict, computes counts, and builds map markers', async () => {
+  const center = { latitude: 31.23, longitude: 121.47 }
+  const entries = [
+    {
+      place: { poiId: 'p-love', name: '红榜店', location: { latitude: 31.232, longitude: 121.47 } },
+      meta: { status: 'visited' as const, verdict: 'love' as const, recommendedDishes: ['吊龙', '牛丸'], note: '必去' },
+    },
+    {
+      place: { poiId: 'p-want', name: '想去店', location: { latitude: 31.231, longitude: 121.47 } },
+      meta: { status: 'want' as const },
+    },
+    {
+      place: { poiId: 'p-avoid', name: '避雷店', location: { latitude: 31.233, longitude: 121.47 } },
+      meta: { status: 'visited' as const, verdict: 'avoid' as const },
+    },
+  ]
+  const controller = createHomeController({ listFavoriteEntries: vi.fn().mockResolvedValue(entries) })
+
+  const all = await controller.load(center, 5_000, 'all')
+  expect(all).toMatchObject({
+    status: 'ready',
+    counts: { all: 3, want: 1, visited: 2, love: 1, avoid: 1 },
+    items: [{ poiId: 'p-want' }, { poiId: 'p-love', dishesPreview: '吊龙 · 牛丸', notePreview: '必去' }, { poiId: 'p-avoid' }],
+  })
+  expect(all.markers).toHaveLength(3)
+  expect(all.markers[0].callout.display).toBe('ALWAYS')
+
+  const loveOnly = await controller.load(center, 5_000, 'love')
+  expect(loveOnly).toMatchObject({
+    status: 'ready',
+    counts: { all: 3, want: 1, visited: 2, love: 1, avoid: 1 },
+    items: [{ poiId: 'p-love', verdictBadge: '红榜' }],
+  })
+})

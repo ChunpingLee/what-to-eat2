@@ -31,6 +31,9 @@ function cacheKeyFor(query) {
         longitude: query.center.longitude,
         city: normalizeText(query.city),
         radiusMeters: query.radiusMeters,
+        types: query.types ? normalizeText(query.types) : '',
+        // 仅翻页请求单独缓存；page 1/缺省保持与旧 key 完全一致，兼容既有缓存条目。
+        ...(query.page !== undefined && query.page > 1 ? { page: query.page } : {}),
     });
     return (0, node_crypto_1.createHash)('sha256').update(normalized).digest('hex');
 }
@@ -44,12 +47,15 @@ function createMemorySearchCache() {
 }
 function validate(query) {
     if (!query || typeof query !== 'object'
-        || typeof query.keywords !== 'string' || !query.keywords.trim()
+        || typeof query.keywords !== 'string'
+        || (query.types !== undefined && (typeof query.types !== 'string' || !query.types.trim()))
+        || (!query.keywords.trim() && !(typeof query.types === 'string' && query.types.trim()))
         || typeof query.city !== 'string'
         || !query.center || typeof query.center !== 'object'
         || !Number.isFinite(query.center.latitude) || query.center.latitude < -90 || query.center.latitude > 90
         || !Number.isFinite(query.center.longitude) || query.center.longitude < -180 || query.center.longitude > 180
-        || !Number.isFinite(query.radiusMeters) || query.radiusMeters <= 0 || query.radiusMeters > 50_000) {
+        || !Number.isFinite(query.radiusMeters) || query.radiusMeters <= 0 || query.radiusMeters > 50_000
+        || (query.page !== undefined && (!Number.isInteger(query.page) || query.page < 1 || query.page > 100))) {
         throw new errors_1.SafeError('INVALID_SEARCH_QUERY', 'Invalid place search query');
     }
 }

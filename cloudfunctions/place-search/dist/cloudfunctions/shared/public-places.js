@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.PublicPlacePersistenceError = void 0;
 exports.publicPlaceDocumentId = publicPlaceDocumentId;
 exports.normalizedPublicPlace = normalizedPublicPlace;
+exports.mergePublicPlace = mergePublicPlace;
 exports.publicPlaceFromDocumentData = publicPlaceFromDocumentData;
 exports.createCloudBasePublicPlaceStore = createCloudBasePublicPlaceStore;
 const node_crypto_1 = require("node:crypto");
@@ -50,6 +51,10 @@ function normalizedPublicPlace(value) {
     const tags = textArray(record.tags);
     const photos = textArray(record.photos);
     const businessStatus = text(record.businessStatus);
+    const openingHours = text(record.openingHours);
+    const phone = text(record.phone);
+    const tencentPoiId = text(record.tencentPoiId);
+    const fusedAt = text(record.fusedAt);
     return {
         poiId, name, location: { latitude, longitude },
         ...(address ? { address } : {}),
@@ -60,6 +65,31 @@ function normalizedPublicPlace(value) {
         ...(tags ? { tags } : {}),
         ...(photos ? { photos } : {}),
         ...(businessStatus ? { businessStatus } : {}),
+        ...(openingHours ? { openingHours } : {}),
+        ...(phone ? { phone } : {}),
+        ...(tencentPoiId ? { tencentPoiId } : {}),
+        ...(fusedAt ? { fusedAt } : {}),
+    };
+}
+/** 仅补全 base 缺失的公开字段，同时记录融合时间戳与关联 ID。 */
+function mergePublicPlace(base, patch) {
+    const mergedPhotos = base.photos && base.photos.length > 0 ? base.photos : patch.photos;
+    const mergedCategories = base.categories && base.categories.length > 0 ? base.categories : patch.categories;
+    const mergedTags = base.tags && base.tags.length > 0 ? base.tags : patch.tags;
+    return {
+        ...base,
+        ...(!base.address && patch.address ? { address: patch.address } : {}),
+        ...(!base.businessArea && patch.businessArea ? { businessArea: patch.businessArea } : {}),
+        ...(mergedCategories && mergedCategories.length > 0 ? { categories: mergedCategories } : {}),
+        ...(base.rating === undefined && patch.rating !== undefined ? { rating: patch.rating } : {}),
+        ...(base.averageCost === undefined && patch.averageCost !== undefined ? { averageCost: patch.averageCost } : {}),
+        ...(mergedTags && mergedTags.length > 0 ? { tags: mergedTags } : {}),
+        ...(mergedPhotos && mergedPhotos.length > 0 ? { photos: mergedPhotos } : {}),
+        ...(!base.businessStatus && patch.businessStatus ? { businessStatus: patch.businessStatus } : {}),
+        ...(!base.openingHours && patch.openingHours ? { openingHours: patch.openingHours } : {}),
+        ...(!base.phone && patch.phone ? { phone: patch.phone } : {}),
+        ...(patch.tencentPoiId ?? base.tencentPoiId ? { tencentPoiId: patch.tencentPoiId ?? base.tencentPoiId } : {}),
+        ...(patch.fusedAt ?? base.fusedAt ? { fusedAt: patch.fusedAt ?? base.fusedAt } : {}),
     };
 }
 function publicPlaceFromDocumentData(data) {

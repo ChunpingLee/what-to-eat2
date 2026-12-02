@@ -74,10 +74,61 @@
   margin-top: 32rpx;
 }
 
+.toolbar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16rpx;
+}
+
 .toolbar-label {
   font-size: 24rpx;
   color: var(--sub);
-  margin-bottom: 16rpx;
+}
+
+.view-switch {
+  display: flex;
+  gap: 8rpx;
+  padding: 6rpx;
+  border-radius: 999rpx;
+  background: var(--seg-bg);
+}
+
+.view-pill {
+  padding: 8rpx 22rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  color: var(--sub);
+}
+
+.view-pill.active {
+  background: var(--card);
+  color: var(--primary);
+  font-weight: 700;
+  box-shadow: 0 2rpx 8rpx rgba(61, 43, 34, 0.08);
+}
+
+.filter-chips {
+  margin-top: 16rpx;
+  display: flex;
+  gap: 12rpx;
+  flex-wrap: wrap;
+}
+
+.filter-pill {
+  padding: 10rpx 24rpx;
+  border-radius: 999rpx;
+  font-size: 24rpx;
+  color: var(--sub);
+  background: var(--card);
+  border: 2rpx solid var(--line);
+}
+
+.filter-pill.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #FFFFFF;
+  font-weight: 600;
 }
 
 .seg {
@@ -216,7 +267,7 @@
 .hero {
   position: relative;
   border-radius: 32rpx;
-  padding: 96rpx 32rpx 32rpx;
+  padding: 32rpx;
   background: linear-gradient(150deg, #FF8A50, #FF5B2E);
   box-shadow: var(--shadow-lift);
   overflow: hidden;
@@ -233,16 +284,41 @@
   background: rgba(255, 255, 255, 0.16);
 }
 
+.hero-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18rpx;
+}
+
 .hero-badge {
-  position: absolute;
-  top: 28rpx;
-  left: 32rpx;
   padding: 8rpx 20rpx;
   border-radius: 999rpx;
   background: rgba(255, 255, 255, 0.24);
   color: #FFFFFF;
   font-size: 22rpx;
   letter-spacing: 2rpx;
+}
+
+.hero-status-pill {
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(61, 43, 34, 0.22);
+  color: #FFFFFF;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
+.hero-note {
+  position: relative;
+  margin-top: 14rpx;
+  padding: 12rpx 18rpx;
+  border-radius: 16rpx;
+  background: rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+  font-size: 24rpx;
+  line-height: 1.45;
 }
 
 .hero-name {
@@ -335,6 +411,12 @@
   min-width: 0;
 }
 
+.list-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
 .list-name {
   font-size: 30rpx;
   font-weight: 600;
@@ -344,6 +426,31 @@
   white-space: nowrap;
 }
 
+.status-badge {
+  flex-shrink: 0;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  font-size: 20rpx;
+  font-weight: 600;
+  background: var(--tag-soft);
+  color: var(--sub);
+}
+
+.badge-love {
+  background: #FDECE6;
+  color: #D94E28;
+}
+
+.badge-avoid {
+  background: #ECEFF1;
+  color: #607D8B;
+}
+
+.badge-ok {
+  background: #FFF6E0;
+  color: #B27B16;
+}
+
 .list-address {
   margin-top: 6rpx;
   font-size: 24rpx;
@@ -351,6 +458,91 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.list-note {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: var(--tag-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 地图模式 ---------- */
+.map-wrap {
+  margin-top: 28rpx;
+  border-radius: 28rpx;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+
+.home-map {
+  width: 100%;
+  height: 540rpx;
+}
+
+.map-card {
+  margin-top: 20rpx;
+  padding: 28rpx;
+  border-radius: 24rpx;
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.map-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.map-card-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: var(--title);
+}
+
+.map-card-meta {
+  margin-top: 12rpx;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.map-card-address {
+  flex: 1;
+  font-size: 24rpx;
+  color: var(--sub2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-card-note {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  color: var(--tag-text);
+}
+
+.map-card-actions {
+  margin-top: 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+}
+
+.map-go {
+  height: 76rpx;
+  padding: 0 36rpx;
+  font-size: 28rpx;
+}
+
+.map-detail-link {
+  font-size: 26rpx;
+  color: var(--primary);
+  font-weight: 600;
 }
 
 .list-distance {

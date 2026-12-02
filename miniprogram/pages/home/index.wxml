@@ -16,13 +16,22 @@
     <text class="entry-arrow">›</text>
   </navigator>
 
-  <view class="toolbar">
-    <view class="toolbar-label">附近范围</view>
-    <view class="seg">
-      <button wx:for="{{radiusOptions}}" wx:key="*this" class="seg-item {{radiusMeters === item * 1000 ? 'active' : ''}}" data-radius="{{item}}" bindtap="onRadiusChange">{{item === 0 ? '全部' : item + 'km'}}</button>
+    <view class="toolbar">
+      <view class="toolbar-head">
+        <view class="toolbar-label">附近范围</view>
+        <view class="view-switch">
+          <button class="view-pill {{viewMode === 'list' ? 'active' : ''}}" data-mode="list" bindtap="onViewModeChange">列表</button>
+          <button class="view-pill {{viewMode === 'map' ? 'active' : ''}}" data-mode="map" bindtap="onViewModeChange">地图</button>
+        </view>
+      </view>
+      <view class="seg">
+        <button wx:for="{{radiusOptions}}" wx:key="*this" class="seg-item {{radiusMeters === item * 1000 ? 'active' : ''}}" data-radius="{{item}}" bindtap="onRadiusChange">{{item === 0 ? '全部' : item + 'km'}}</button>
+      </view>
+      <view class="filter-chips">
+        <button wx:for="{{filterOptions}}" wx:key="value" class="filter-pill {{statusFilter === item.value ? 'active' : ''}}" data-filter="{{item.value}}" bindtap="onFilterChange">{{item.label}}</button>
+      </view>
+      <view class="privacy">仅在查看附近收藏时使用当前位置，不保存轨迹。</view>
     </view>
-    <view class="privacy">仅在查看附近收藏时使用当前位置，不保存轨迹。</view>
-  </view>
 
   <view wx:if="{{status === 'locationRequired'}}" class="locate-card">
     <view class="locate-emoji">📍</view>
@@ -44,36 +53,87 @@
     </view>
 
     <block wx:if="{{items.length}}">
-      <view class="section-head">
-        <text class="section-title">今晚就吃它</text>
-        <text class="section-note">按距离最近排在前</text>
-      </view>
+      <block wx:if="{{viewMode === 'map' && center}}">
+        <view class="map-wrap">
+          <map
+            class="home-map"
+            latitude="{{activeMapItem ? activeMapItem.place.location.latitude : center.latitude}}"
+            longitude="{{activeMapItem ? activeMapItem.place.location.longitude : center.longitude}}"
+            scale="14"
+            show-location
+            markers="{{markers}}"
+            bindmarkertap="onMarkerTap"
+            bindcallouttap="onMarkerTap"
+          />
+        </view>
+        <navigator wx:if="{{activeMapItem}}" url="{{activeMapItem.detailPath}}" class="map-card">
+          <view class="map-card-head">
+            <view class="map-card-title">{{activeMapItem.place.name}}</view>
+            <view class="status-badge badge-{{activeMapItem.meta.verdict || activeMapItem.meta.status}}">{{activeMapItem.verdictBadge}}</view>
+          </view>
+          <view class="map-card-meta">
+            <text class="list-distance">{{activeMapItem.distanceLabel}}</text>
+            <text wx:if="{{activeMapItem.place.address}}" class="map-card-address">{{activeMapItem.place.address}}</text>
+          </view>
+          <view wx:if="{{activeMapItem.dishesPreview || activeMapItem.notePreview}}" class="map-card-note">
+            <text wx:if="{{activeMapItem.dishesPreview}}">必点：{{activeMapItem.dishesPreview}}</text>
+            <text wx:if="{{activeMapItem.notePreview}}"> · {{activeMapItem.notePreview}}</text>
+          </view>
+          <view class="map-card-actions">
+            <button class="btn-primary map-go" data-latitude="{{activeMapItem.place.location.latitude}}" data-longitude="{{activeMapItem.place.location.longitude}}" data-name="{{activeMapItem.place.name}}" data-address="{{activeMapItem.place.address || ''}}" catchtap="onOpenLocation">出发去吃</button>
+            <view class="map-detail-link">详情 / 笔记 ›</view>
+          </view>
+        </navigator>
+      </block>
 
-      <navigator url="{{items[0].detailPath}}" class="hero" wx:if="{{items.length > 0}}">
-        <view class="hero-badge">离你最近</view>
-        <view class="hero-name">{{items[0].place.name}}</view>
-        <view class="hero-meta">
-          <text class="hero-distance">{{items[0].distanceLabel}}</text>
-          <text wx:if="{{items[0].place.address}}" class="hero-address">{{items[0].place.address}}</text>
+      <block wx:else>
+        <view class="section-head">
+          <text class="section-title">今晚就吃它</text>
+          <text class="section-note">按距离最近排在前</text>
         </view>
-        <view class="hero-actions">
-          <button class="hero-go" data-latitude="{{items[0].place.location.latitude}}" data-longitude="{{items[0].place.location.longitude}}" data-name="{{items[0].place.name}}" data-address="{{items[0].place.address || ''}}" catchtap="onOpenLocation">出发去吃</button>
-          <view class="hero-more">详情 ›</view>
-        </view>
-      </navigator>
 
-      <view class="section-head" wx:if="{{items.length > 1}}">
-        <text class="section-title">想吃清单</text>
-        <text class="section-note">{{items.length}} 家</text>
-      </view>
-      <navigator wx:for="{{items}}" wx:key="poiId" wx:if="{{index > 0}}" url="{{item.detailPath}}" class="list-card">
-        <view class="list-emoji">{{item.emoji}}</view>
-        <view class="list-body">
-          <view class="list-name">{{item.place.name}}</view>
-          <view class="list-address">{{item.place.address || ''}}</view>
+        <navigator url="{{items[0].detailPath}}" class="hero" wx:if="{{items.length > 0}}">
+          <view class="hero-top">
+            <view class="hero-badge">离你最近</view>
+            <view class="hero-status-pill">{{items[0].statusLabel}}</view>
+          </view>
+          <view class="hero-name">{{items[0].place.name}}</view>
+          <view class="hero-meta">
+            <text class="hero-distance">{{items[0].distanceLabel}}</text>
+            <text wx:if="{{items[0].place.address}}" class="hero-address">{{items[0].place.address}}</text>
+          </view>
+          <view wx:if="{{items[0].dishesPreview || items[0].notePreview}}" class="hero-note">
+            <text wx:if="{{items[0].dishesPreview}}">必点：{{items[0].dishesPreview}}</text>
+            <text wx:if="{{items[0].dishesPreview && items[0].notePreview}}"> · </text>
+            <text wx:if="{{items[0].notePreview}}">{{items[0].notePreview}}</text>
+          </view>
+          <view class="hero-actions">
+            <button class="hero-go" data-latitude="{{items[0].place.location.latitude}}" data-longitude="{{items[0].place.location.longitude}}" data-name="{{items[0].place.name}}" data-address="{{items[0].place.address || ''}}" catchtap="onOpenLocation">出发去吃</button>
+            <view class="hero-more">详情 ›</view>
+          </view>
+        </navigator>
+
+        <view class="section-head" wx:if="{{items.length > 1}}">
+          <text class="section-title">想吃清单</text>
+          <text class="section-note">{{items.length}} 家</text>
         </view>
-        <view class="list-distance">{{item.distanceLabel}}</view>
-      </navigator>
+        <navigator wx:for="{{items}}" wx:key="poiId" wx:if="{{index > 0}}" url="{{item.detailPath}}" class="list-card">
+          <view class="list-emoji">{{item.emoji}}</view>
+          <view class="list-body">
+            <view class="list-title-row">
+              <view class="list-name">{{item.place.name}}</view>
+              <text class="status-badge badge-{{item.meta.verdict || item.meta.status}}">{{item.verdictBadge}}</text>
+            </view>
+            <view class="list-address">{{item.place.address || ''}}</view>
+            <view wx:if="{{item.dishesPreview || item.notePreview}}" class="list-note">
+              <text wx:if="{{item.dishesPreview}}">必点：{{item.dishesPreview}}</text>
+              <text wx:if="{{item.dishesPreview && item.notePreview}}"> · </text>
+              <text wx:if="{{item.notePreview}}">{{item.notePreview}}</text>
+            </view>
+          </view>
+          <view class="list-distance">{{item.distanceLabel}}</view>
+        </navigator>
+      </block>
     </block>
 
     <view wx:if="{{status === 'empty'}}" class="empty">

@@ -168,6 +168,64 @@ describe('favorites cloud function', () => {
     await expect(repo.insert('u1', ['p1'])).rejects.toMatchObject({ code: 'ACCOUNT_DELETING' })
     await expect(repo.remove('u1', 'p1')).rejects.toMatchObject({ code: 'ACCOUNT_DELETING' })
   })
+
+  it('supports listDetailed, get, and transactional update for personal notes and verdicts', async () => {
+    const database = transactionalFavoritesDatabase()
+    const place = { poiId: 'p1', name: '潮汕火锅', location: { latitude: 31.23, longitude: 121.47 } }
+    database.records.places.set(publicPlaceDocumentId('p1'), place)
+    const repo = createCloudBaseFavoritesRepository(database as never, ids => ({ $in: ids }), () => new Date(1_000_000))
+    const handler = createFavoritesHandler({ getOpenId: () => 'u1', repo })
+
+    await handler({ action: 'addBatch', poiIds: ['p1'] })
+    await expect(handler({ action: 'get', poiId: 'p1' })).resolves.toEqual({
+      favorite: { status: 'want', createdAt: new Date(1_000_000).toISOString() },
+    })
+
+    const updated = await handler({
+      action: 'update',
+      poiId: 'p1',
+      patch: {
+        verdict: 'love',
+        note: '  手切牛肉很嫩，周六晚需排队  ',
+        recommendedDishes: ['吊龙', '吊龙', '炸腐竹', ''],
+      },
+    })
+    expect(updated).toEqual({
+      poiId: 'p1',
+      meta: {
+        status: 'visited',
+        verdict: 'love',
+        note: '手切牛肉很嫩，周六晚需排队',
+        recommendedDishes: ['吊龙', '炸腐竹'],
+        createdAt: new Date(1_000_000).toISOString(),
+        updatedAt: new Date(1_000_000).toISOString(),
+        visitedAt: new Date(1_000_000).toISOString(),
+      },
+    })
+
+    await expect(handler({ action: 'listDetailed' })).resolves.toEqual({
+      entries: [{ place, meta: updated.meta }],
+      unresolved: [],
+    })
+
+    // Switching back to want clears visitedAt; clearing note via null removes it.
+    await expect(handler({
+      action: 'update',
+      poiId: 'p1',
+      patch: { status: 'want', verdict: null, note: null },
+    })).resolves.toEqual({
+      poiId: 'p1',
+      meta: {
+        status: 'want',
+        recommendedDishes: ['吊龙', '炸腐竹'],
+        createdAt: new Date(1_000_000).toISOString(),
+        updatedAt: new Date(1_000_000).toISOString(),
+      },
+    })
+
+    await expect(handler({ action: 'update', poiId: 'missing', patch: { status: 'visited' } }))
+      .rejects.toThrow('FAVORITE_NOT_FOUND')
+  })
 })
 
 function favoriteReadDatabase(

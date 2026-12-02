@@ -56,6 +56,8 @@ function mapPoi(value) {
     const averageCost = numeric(business?.cost);
     const tags = split(business?.tag);
     const businessStatus = trimmed(business?.business_status) ?? trimmed(poi.business_status);
+    const openingHours = trimmed(business?.opentime_today) ?? trimmed(business?.opentime_week);
+    const phone = trimmed(business?.tel) ?? trimmed(poi.tel);
     return {
         poiId: id,
         name,
@@ -68,6 +70,8 @@ function mapPoi(value) {
         ...(tags ? { tags } : {}),
         ...(photos && photos.length > 0 ? { photos } : {}),
         ...(businessStatus ? { businessStatus } : {}),
+        ...(openingHours ? { openingHours } : {}),
+        ...(phone ? { phone } : {}),
     };
 }
 function createAmapHttp(fetcher = (0, https_json_1.createHttpsJsonFetch)(), diagnostic = value => console.error(value)) {
@@ -77,17 +81,23 @@ function createAmapHttp(fetcher = (0, https_json_1.createHttpsJsonFetch)(), diag
         try {
             const params = new URLSearchParams({
                 key: query.key,
-                keywords: query.keywords,
                 location: query.location,
                 radius: String(query.radius),
                 show_fields: query.showFields,
             });
+            if (query.keywords.trim())
+                params.set('keywords', query.keywords);
+            if (query.types?.trim())
+                params.set('types', query.types.trim());
             if (query.region) {
                 params.set('region', query.region);
                 params.set('city_limit', String(query.cityLimit));
             }
             if (query.pageSize !== undefined)
                 params.set('page_size', String(query.pageSize));
+            // 注意：v5 接口翻页参数是 page_num（v3 的 page 会被忽略，导致每次都返回第 1 页）。
+            if (query.page !== undefined && query.page > 1)
+                params.set('page_num', String(query.page));
             const response = await fetcher(`https://restapi.amap.com/v5/place/around?${params}`, { signal: controller.signal });
             if (!response.ok)
                 throw new errors_1.SafeError('AMAP_UNAVAILABLE', 'Place search is temporarily unavailable');
@@ -129,6 +139,8 @@ function createAmapClient({ key = process.env.AMAP_WEB_KEY, http = createAmapHtt
                 cityLimit: Boolean(query.city.trim()),
                 showFields: 'business,photos',
                 pageSize: 25,
+                ...(query.types?.trim() ? { types: query.types.trim() } : {}),
+                ...(query.page !== undefined && query.page > 1 ? { page: query.page } : {}),
             });
             if (response.status !== '1' || !Array.isArray(response.pois)) {
                 diagnostic({

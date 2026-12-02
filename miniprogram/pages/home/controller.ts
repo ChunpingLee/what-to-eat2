@@ -1,8 +1,51 @@
-import { sortNearbyFavorites, type NearbyFavorite, type Place } from '../../shared/favorites'
+import {
+  sortNearbyFavoriteEntries,
+  type FavoriteEntry,
+  type FavoriteFilter,
+  type FavoriteMeta,
+  type NearbyFavoriteEntry,
+  type Place,
+} from '../../shared/favorites'
+import { distanceMeters } from '../../shared/geo'
 import type { GeoPoint } from '../../shared/types'
 import { buildShareDetailPath } from '../../shared/share'
 
-export type HomeFavorite = NearbyFavorite & { poiId: string; detailPath: string; emoji: string; distanceLabel: string }
+export type HomeFavorite = NearbyFavoriteEntry & {
+  poiId: string
+  detailPath: string
+  emoji: string
+  distanceLabel: string
+  statusLabel: string
+  verdictBadge: string
+  dishesPreview: string
+  notePreview: string
+}
+
+export interface HomeCounts {
+  all: number
+  want: number
+  visited: number
+  love: number
+  avoid: number
+}
+
+export interface HomeMapMarker {
+  id: number
+  latitude: number
+  longitude: number
+  title: string
+  width: number
+  height: number
+  callout: {
+    content: string
+    color: string
+    fontSize: number
+    borderRadius: number
+    bgColor: string
+    padding: number
+    display: 'BYCLICK' | 'ALWAYS'
+  }
+}
 
 const EMOJI_RULES: Array<{ pattern: RegExp; emoji: string }> = [
   { pattern: /火锅|打边炉|豆捞/, emoji: '🍲' },
@@ -31,39 +74,111 @@ export function formatDistanceLabel(meters: number): string {
   return km >= 10 ? `${Math.round(km)} 公里` : `${km.toFixed(1).replace(/\.0$/, '')} 公里`
 }
 
+function metaStatusLabel(meta: FavoriteMeta): string {
+  if (meta.verdict === 'love') return '红榜还想吃'
+  if (meta.verdict === 'avoid') return '已标记避雷'
+  if (meta.verdict === 'ok') return '吃过一般'
+  return meta.status === 'visited' ? '已打卡' : '想去吃'
+}
+
+function metaVerdictBadge(meta: FavoriteMeta): string {
+  if (meta.verdict === 'love') return '红榜'
+  if (meta.verdict === 'avoid') return '避雷'
+  if (meta.verdict === 'ok') return '一般'
+  return meta.status === 'visited' ? '吃过' : '想吃'
+}
+
+const EMPTY_COUNTS: HomeCounts = { all: 0, want: 0, visited: 0, love: 0, avoid: 0 }
+
+function computeCounts(entries: FavoriteEntry[], center: GeoPoint, range: number): HomeCounts {
+  const counts: HomeCounts = { ...EMPTY_COUNTS }
+  for (const entry of entries) {
+    if (distanceMeters(center, entry.place.location) > range) continue
+    counts.all += 1
+    if (entry.meta.status === 'visited') counts.visited += 1
+    else counts.want += 1
+    if (entry.meta.verdict === 'love') counts.love += 1
+    if (entry.meta.verdict === 'avoid') counts.avoid += 1
+  }
+  return counts
+}
+
+function buildMarkers(items: HomeFavorite[]): HomeMapMarker[] {
+  return items.map((item, index) => ({
+    id: index,
+    latitude: item.place.location.latitude,
+    longitude: item.place.location.longitude,
+    title: item.place.name,
+    width: 32,
+    height: 32,
+    callout: {
+      content: `${item.place.name} · ${item.distanceLabel}`,
+      color: '#3D2B22',
+      fontSize: 12,
+      borderRadius: 12,
+      bgColor: '#FFFFFF',
+      padding: 6,
+      display: index === 0 ? 'ALWAYS' : 'BYCLICK',
+    },
+  }))
+}
+
 export type HomeState =
-  | { status: 'ready'; items: HomeFavorite[]; showRecommend: true }
-  | { status: 'empty'; items: []; showRecommend: true }
-  | { status: 'error'; items: HomeFavorite[]; showRecommend: true; errorMessage: string }
+  | { status: 'ready'; items: HomeFavorite[]; counts: HomeCounts; markers: HomeMapMarker[]; showRecommend: true }
+  | { status: 'empty'; items: []; counts: HomeCounts; markers: []; showRecommend: true }
+  | { status: 'error'; items: HomeFavorite[]; counts: HomeCounts; markers: HomeMapMarker[]; showRecommend: true; errorMessage: string }
 
 export interface FavoritesApi {
-  listFavorites(): Promise<Place[]>
+  listFavorites?(): Promise<Place[]>
+  listFavoriteEntries?(): Promise<FavoriteEntry[]>
 }
 
 export function createHomeController(api: FavoritesApi) {
   let lastSuccessfulItems: HomeFavorite[] = []
+  let lastSuccessfulCounts: HomeCounts = { ...EMPTY_COUNTS }
+  let lastSuccessfulMarkers: HomeMapMarker[] = []
+
+  const fetchEntries = async (): Promise<FavoriteEntry[]> => {
+    if (api.listFavoriteEntries) return api.listFavoriteEntries()
+    if (api.listFavorites) {
+      const places = await api.listFavorites()
+      return places.map(place => ({ place, meta: { status: 'want' } }))
+    }
+    return []
+  }
 
   return {
-    async load(center: GeoPoint, radiusMeters: number): Promise<HomeState> {
+    async load(center: GeoPoint, radiusMeters: number, filter: FavoriteFilter = 'all'): Promise<HomeState> {
       try {
         // radiusMeters <= 0 表示「全部」：不做距离过滤，仍按距离升序。
         const range = radiusMeters > 0 ? radiusMeters : Number.POSITIVE_INFINITY
-        const items = sortNearbyFavorites(await api.listFavorites(), center, range)
+        const entries = await fetchEntries()
+        const counts = computeCounts(entries, center, range)
+        const items = sortNearbyFavoriteEntries(entries, center, range, filter)
           .map(item => ({
             ...item,
             poiId: item.place.poiId,
             detailPath: buildShareDetailPath(item.place.poiId),
             emoji: categoryEmoji(item.place),
             distanceLabel: formatDistanceLabel(item.distanceMeters),
+            statusLabel: metaStatusLabel(item.meta),
+            verdictBadge: metaVerdictBadge(item.meta),
+            dishesPreview: item.meta.recommendedDishes?.slice(0, 3).join(' · ') ?? '',
+            notePreview: item.meta.note ?? '',
           }))
+        const markers = buildMarkers(items)
         lastSuccessfulItems = items
+        lastSuccessfulCounts = counts
+        lastSuccessfulMarkers = markers
         return items.length
-          ? { status: 'ready', items, showRecommend: true }
-          : { status: 'empty', items: [], showRecommend: true }
+          ? { status: 'ready', items, counts, markers, showRecommend: true }
+          : { status: 'empty', items: [], counts, markers: [], showRecommend: true }
       } catch (error) {
         return {
           status: 'error',
           items: lastSuccessfulItems,
+          counts: lastSuccessfulCounts,
+          markers: lastSuccessfulMarkers,
           showRecommend: true,
           errorMessage: error instanceof Error ? error.message : '加载失败',
         }

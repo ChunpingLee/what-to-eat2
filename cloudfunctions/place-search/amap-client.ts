@@ -87,6 +87,8 @@ function mapPoi(value: unknown): Place | undefined {
   const averageCost = numeric(business?.cost)
   const tags = split(business?.tag)
   const businessStatus = trimmed(business?.business_status) ?? trimmed(poi.business_status)
+  const openingHours = trimmed(business?.opentime_today) ?? trimmed(business?.opentime_week)
+  const phone = trimmed(business?.tel) ?? trimmed(poi.tel)
   return {
     poiId: id,
     name,
@@ -99,6 +101,8 @@ function mapPoi(value: unknown): Place | undefined {
     ...(tags ? { tags } : {}),
     ...(photos && photos.length > 0 ? { photos } : {}),
     ...(businessStatus ? { businessStatus } : {}),
+    ...(openingHours ? { openingHours } : {}),
+    ...(phone ? { phone } : {}),
   }
 }
 

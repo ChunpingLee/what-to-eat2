@@ -13,10 +13,70 @@ export interface Place {
   tags?: string[]
   photos?: string[]
   businessStatus?: string
+  openingHours?: string
+  phone?: string
+  tencentPoiId?: string
+  fusedAt?: string
 }
-export type FavoriteSource = 'search' | 'link' | 'recommendation' | 'share'
+export type FavoriteSource = 'search' | 'link' | 'recommendation' | 'share' | 'screenshot'
+export type FavoriteStatus = 'want' | 'visited'
+export type FavoriteVerdict = 'love' | 'ok' | 'avoid'
+export type FavoriteFilter = 'all' | 'want' | 'love' | 'avoid' | 'visited'
+
+export interface FavoriteMeta {
+  status: FavoriteStatus
+  verdict?: FavoriteVerdict
+  note?: string
+  recommendedDishes?: string[]
+  sceneTags?: string[]
+  createdAt?: string
+  updatedAt?: string
+  visitedAt?: string
+}
+
+export interface FavoriteEntry {
+  place: Place
+  meta: FavoriteMeta
+}
+
+export interface NearbyFavoriteEntry {
+  place: Place
+  meta: FavoriteMeta
+  distanceMeters: number
+}
+
+export interface FavoriteUpdatePatch {
+  status?: FavoriteStatus
+  verdict?: FavoriteVerdict | null
+  note?: string | null
+  recommendedDishes?: string[]
+  sceneTags?: string[]
+}
+
 export interface Favorite { poiId: string; note?: string; source: FavoriteSource; createdAt: string }
 export interface NearbyFavorite { place: Place; distanceMeters: number }
+
+export function matchesFavoriteFilter(meta: FavoriteMeta, filter: FavoriteFilter = 'all'): boolean {
+  if (filter === 'all') return true
+  if (filter === 'want') return meta.status === 'want'
+  if (filter === 'visited') return meta.status === 'visited'
+  if (filter === 'love') return meta.verdict === 'love'
+  if (filter === 'avoid') return meta.verdict === 'avoid'
+  return true
+}
+
+export function sortNearbyFavoriteEntries(
+  entries: FavoriteEntry[],
+  center: GeoPoint,
+  radiusMeters: number,
+  filter: FavoriteFilter = 'all',
+): NearbyFavoriteEntry[] {
+  return entries
+    .filter(entry => matchesFavoriteFilter(entry.meta, filter))
+    .map(entry => ({ ...entry, distanceMeters: distanceMeters(center, entry.place.location) }))
+    .filter(item => item.distanceMeters <= radiusMeters)
+    .sort((a, b) => a.distanceMeters - b.distanceMeters || a.place.poiId.localeCompare(b.place.poiId))
+}
 
 export function sortNearbyFavorites(places: Place[], center: GeoPoint, radiusMeters: number): NearbyFavorite[] {
   return places

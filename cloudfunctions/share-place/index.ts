@@ -64,6 +64,8 @@ function publicPlace(value: unknown): Place | undefined {
   const tags = optionalTextArray(record, 'tags')
   const photos = optionalTextArray(record, 'photos')
   const businessStatus = optionalText(record, 'businessStatus')
+  const openingHours = optionalText(record, 'openingHours')
+  const phone = optionalText(record, 'phone')
   return {
     ...projected,
     ...(address ? { address } : {}),
@@ -74,6 +76,8 @@ function publicPlace(value: unknown): Place | undefined {
     ...(tags ? { tags } : {}),
     ...(photos ? { photos } : {}),
     ...(businessStatus ? { businessStatus } : {}),
+    ...(openingHours ? { openingHours } : {}),
+    ...(phone ? { phone } : {}),
   }
 }
 

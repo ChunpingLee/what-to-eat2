@@ -1,4 +1,9 @@
-import type { Place } from '../shared/favorites'
+import type {
+  FavoriteEntry,
+  FavoriteMeta,
+  FavoriteUpdatePatch,
+  Place,
+} from '../shared/favorites'
 import type { GeoPoint } from '../shared/types'
 import type { RecommendationRequest } from '../../src/domain/recommendation'
 import type { RecommendationResult } from '../../cloudfunctions/recommend/index'
@@ -8,12 +13,49 @@ interface FavoritesListResult {
   unresolved: string[]
 }
 
+interface FavoritesDetailedListResult {
+  entries: FavoriteEntry[]
+  unresolved: string[]
+}
+
 export async function listFavorites(): Promise<Place[]> {
   const response = await wx.cloud.callFunction<FavoritesListResult>({
     name: 'favorites',
     data: { action: 'list' },
   })
   return response.result.items
+}
+
+export async function listFavoriteEntries(): Promise<FavoriteEntry[]> {
+  const response = await wx.cloud.callFunction<FavoritesDetailedListResult>({
+    name: 'favorites',
+    data: { action: 'listDetailed' },
+  })
+  return response.result.entries
+}
+
+export async function getFavoriteMeta(poiId: string): Promise<FavoriteMeta | undefined> {
+  const response = await wx.cloud.callFunction<{ favorite?: FavoriteMeta }>({
+    name: 'favorites',
+    data: { action: 'get', poiId },
+  })
+  return response.result.favorite
+}
+
+export async function updateFavorite(poiId: string, patch: FavoriteUpdatePatch): Promise<FavoriteMeta> {
+  const response = await wx.cloud.callFunction<{ poiId: string; meta: FavoriteMeta }>({
+    name: 'favorites',
+    data: { action: 'update', poiId, patch },
+  })
+  return response.result.meta
+}
+
+export async function removeFavorite(poiId: string): Promise<{ removed: string }> {
+  const response = await wx.cloud.callFunction<{ removed: string }>({
+    name: 'favorites',
+    data: { action: 'remove', poiId },
+  })
+  return response.result
 }
 
 export interface PlaceSearchResult {
@@ -45,6 +87,29 @@ export async function searchPlaces(query: {
     data: query,
   })
   return response.result
+}
+
+export interface ReverseGeocodeCityResult {
+  city: string
+  district?: string
+  formattedAddress?: string
+  source?: 'qqmap' | 'amap'
+}
+
+export async function reverseGeocodeCity(center: GeoPoint): Promise<ReverseGeocodeCityResult> {
+  const response = await wx.cloud.callFunction<ReverseGeocodeCityResult>({
+    name: 'place-search',
+    data: { action: 'regeo', center },
+  })
+  return response.result
+}
+
+export async function fusePublicPlace(poiId: string): Promise<Place | undefined> {
+  const response = await wx.cloud.callFunction<{ place?: Place }>({
+    name: 'place-search',
+    data: { action: 'fuse', poiId },
+  })
+  return response.result.place
 }
 
 export async function addFavoriteBatch(poiIds: string[]): Promise<FavoriteBatchResult> {
