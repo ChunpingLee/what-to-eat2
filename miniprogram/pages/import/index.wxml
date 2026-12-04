@@ -1,34 +1,75 @@
 <view class="page">
   <view class="header">
-    <view class="headline">链接导入</view>
-    <view class="subtitle">支持美团、大众点评和高德地图的分享链接。粘贴包含【店名】的完整分享文案效果最好。</view>
+    <view class="headline">导入想吃</view>
+    <view class="subtitle">随手截屏小红书/抖音/聊天图，或粘贴种草文案与分享链接，一键提取餐厅和必点菜。</view>
+  </view>
+
+  <view class="mode-seg">
+    <button class="mode-item {{mode === 'image' ? 'active' : ''}}" data-mode="image" bindtap="onModeChange">截图识别</button>
+    <button class="mode-item {{mode === 'text' ? 'active' : ''}}" data-mode="text" bindtap="onModeChange">种草文案</button>
+    <button class="mode-item {{mode === 'link' ? 'active' : ''}}" data-mode="link" bindtap="onModeChange">分享链接</button>
   </view>
 
   <view class="card form-card">
-    <view class="field-label">分享文案或链接</view>
-    <textarea class="input share-input" placeholder="粘贴分享文案或餐厅链接" bindinput="onUrlInput" maxlength="2000" />
-    <view class="field-label">城市（可选）</view>
-    <input class="input" placeholder="有助于匹配分店" bindinput="onCityInput" />
-    <button class="btn-primary cta" loading="{{status === 'importing'}}" disabled="{{status === 'importing'}}" bindtap="onImport">解析链接</button>
+    <block wx:if="{{mode === 'image'}}">
+      <view class="field-label">种草截图（识别后即刻删除原图）</view>
+      <view class="image-picker" bindtap="onChooseImage">
+        <image wx:if="{{imagePath}}" class="picked-image" src="{{imagePath}}" mode="aspectFill" />
+        <view wx:else class="picker-placeholder">
+          <text class="picker-emoji">🖼️</text>
+          <text class="picker-text">点击从相册选择或拍照</text>
+        </view>
+      </view>
+    </block>
+
+    <block wx:elif="{{mode === 'text'}}">
+      <view class="field-label">种草文案 / 聊天记录</view>
+      <textarea class="input share-input" placeholder="粘贴小红书笔记、群聊安利或探店文字，例如：周末去吃xx火锅，吊龙和炸腐竹必点…" bindinput="onTextInput" maxlength="4000" />
+    </block>
+
+    <block wx:else>
+      <view class="field-label">分享文案或链接</view>
+      <textarea class="input share-input" placeholder="粘贴美团、大众点评或高德的分享文案或链接" bindinput="onUrlInput" maxlength="2000" />
+    </block>
+
+    <view class="field-label">城市（自动定位，可修改）</view>
+    <input class="input" placeholder="有助于精准匹配分店" value="{{city}}" bindinput="onCityInput" />
+    <button class="btn-primary cta" loading="{{status === 'importing'}}" disabled="{{status === 'importing'}}" bindtap="onImport">
+      {{mode === 'image' ? '识别截图中的餐厅' : mode === 'text' ? '提取种草餐厅' : '解析链接'}}
+    </button>
   </view>
 
   <view wx:if="{{status === 'error'}}" class="error">{{errorMessage}}</view>
 
   <view wx:if="{{status === 'search'}}" class="card result-card">
     <view class="result-emoji">✅</view>
-    <view class="result-title">已提取餐厅名称</view>
-    <view class="result-sub">到搜索页确认分店。</view>
+    <view class="result-title">已提取餐厅：{{keywords}}</view>
+    <view wx:if="{{aiNotes.length && aiNotes[0].dishesText}}" class="result-sub">识别到必点菜：{{aiNotes[0].dishesText}}</view>
+    <view wx:else class="result-sub">到搜索页确认具体分店。</view>
     <navigator url="{{searchUrl}}"><button class="btn-primary">搜索“{{keywords}}”</button></navigator>
   </view>
 
   <view wx:if="{{status === 'manual'}}" class="card result-card">
     <view class="result-emoji">📋</view>
     <view class="result-title">需要手动搜索</view>
-    <view class="result-sub">美团和点评的分享页面限制了自动读取。可复制含【店名】的完整分享文案重试。</view>
+    <view class="result-sub">{{statusMessage || '美团和点评的分享页面限制了自动读取。可复制含【店名】的完整分享文案重试。'}}</view>
     <navigator url="/pages/place-search/index"><button class="btn-ghost">前往手动搜索</button></navigator>
   </view>
 
   <view wx:if="{{status === 'matched'}}" class="result">
+    <view wx:if="{{aiNotes.length}}" class="card ai-notes-card">
+      <view class="ai-notes-head">
+        <text class="ai-notes-title">识别到的种草笔记</text>
+        <button class="ai-notes-toggle {{applyAiNotes ? 'on' : ''}}" bindtap="onToggleApplyNotes">{{applyAiNotes ? '✓ 同步写入笔记' : '不写入笔记'}}</button>
+      </view>
+      <view wx:for="{{aiNotes}}" wx:key="name" class="ai-note-item">
+        <view class="ai-note-shop">{{item.name}}<text wx:if="{{item.branchHint}}">（{{item.branchHint}}）</text></view>
+        <view wx:if="{{item.dishesText}}" class="ai-note-line">必点：{{item.dishesText}}</view>
+        <view wx:if="{{item.reasonSummary}}" class="ai-note-line">{{item.reasonSummary}}</view>
+        <view wx:if="{{item.sceneTagsText}}" class="ai-note-tags">{{item.sceneTagsText}}</view>
+      </view>
+    </view>
+
     <view class="section-head">
       <text class="section-title">选择要加入的分店</text>
     </view>

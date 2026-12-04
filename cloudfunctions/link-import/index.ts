@@ -123,7 +123,7 @@ export async function main(
     let service: ReturnType<typeof createPlaceSearchService> | undefined
     const matchPlaces = async (hint: PlaceHint): Promise<Place[]> => {
       const city = hint.city?.trim() || eventCity
-      if (!center || !city) return []
+      if (!center && !city) return []
       if (!service) {
         const cloudbase = sdk.init({ env: sdk.SYMBOL_CURRENT_ENV })
         const database = cloudbase.database()
@@ -133,7 +133,21 @@ export async function main(
           places: createCloudBasePublicPlaceStore(database),
         })
       }
-      return (await service.searchPlaces({ keywords: hint.name, city, center, radiusMeters: 5_000 })).items
+      const strict = (await service.searchPlaces({
+        keywords: hint.name,
+        city,
+        ...(center ? { center } : {}),
+        searchMode: 'text',
+        ...(city ? { cityLimit: true } : {}),
+      })).items
+      if (strict.length > 0 || !city) return strict
+      return (await service.searchPlaces({
+        keywords: hint.name,
+        city,
+        ...(center ? { center } : {}),
+        searchMode: 'text',
+        cityLimit: false,
+      })).items
     }
     return await createLinkImporter({ fetchPage: fetchAllowedPage, matchPlaces })(event.url)
   } catch (error) {

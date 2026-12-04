@@ -34,6 +34,11 @@
       "name": "place_search_cache",
       "aclTag": "CUSTOM",
       "rule": { "read": false, "write": false }
+    },
+    {
+      "name": "service_quotas",
+      "aclTag": "CUSTOM",
+      "rule": { "read": false, "write": false }
     }
   ]
 }

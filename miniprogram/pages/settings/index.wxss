@@ -29,6 +29,47 @@
   color: var(--sub);
 }
 
+.stats-card {
+  margin-bottom: 24rpx;
+}
+
+.stats-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: var(--title);
+  margin-bottom: 20rpx;
+}
+
+.stats-grid {
+  display: flex;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.stat-item {
+  flex: 1;
+  padding: 18rpx 8rpx;
+  border-radius: 20rpx;
+  background: var(--tag-soft);
+  text-align: center;
+}
+
+.stat-num {
+  font-size: 38rpx;
+  font-weight: 700;
+  color: var(--title);
+}
+
+.stat-love {
+  color: var(--primary);
+}
+
+.stat-label {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: var(--sub);
+}
+
 .info-card {
   display: flex;
   flex-direction: column;

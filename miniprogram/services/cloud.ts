@@ -7,6 +7,13 @@ import type {
 import type { GeoPoint } from '../shared/types'
 import type { RecommendationRequest } from '../../src/domain/recommendation'
 import type { RecommendationResult } from '../../cloudfunctions/recommend/index'
+import type {
+  AiImportMatchedItem,
+  AiImportResult,
+  ExtractedShop,
+} from '../../cloudfunctions/ai-import/index'
+
+export type { AiImportMatchedItem, AiImportResult, ExtractedShop }
 
 interface FavoritesListResult {
   items: Place[]
@@ -78,9 +85,11 @@ export type LinkImportResult =
 
 export async function searchPlaces(query: {
   keywords: string
-  center: GeoPoint
+  center?: GeoPoint
   city: string
-  radiusMeters: number
+  radiusMeters?: number
+  searchMode?: 'around' | 'text'
+  cityLimit?: boolean
 }): Promise<PlaceSearchResult> {
   const response = await wx.cloud.callFunction<PlaceSearchResult>({
     name: 'place-search',
@@ -127,6 +136,27 @@ export async function importSharedLink(input: {
 }): Promise<LinkImportResult> {
   const response = await wx.cloud.callFunction<LinkImportResult>({
     name: 'link-import',
+    data: input,
+  })
+  return response.result
+}
+
+export async function uploadTempImportImage(filePath: string): Promise<string> {
+  const randomSuffix = Math.random().toString(36).slice(2, 8)
+  const cloudPath = `tmp-imports/${Date.now()}-${randomSuffix}.jpg`
+  const result = await wx.cloud.uploadFile({ cloudPath, filePath })
+  return result.fileID
+}
+
+export async function importByAi(input: {
+  mode: 'text' | 'image'
+  text?: string
+  fileId?: string
+  center?: GeoPoint
+  city?: string
+}): Promise<AiImportResult> {
+  const response = await wx.cloud.callFunction<AiImportResult>({
+    name: 'ai-import',
     data: input,
   })
   return response.result

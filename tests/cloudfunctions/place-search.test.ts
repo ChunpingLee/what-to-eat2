@@ -432,6 +432,44 @@ describe('place search cloud function', () => {
     await expect(service.searchPlaces(query)).rejects.toMatchObject({ code: 'AMAP_TIMEOUT', message: 'Place search timed out' })
   })
 
+  it('uses the V5 text endpoint without location/radius when searchMode is text and separates its cache key', async () => {
+    const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ status: '1', pois: [] }) })
+
+    await createAmapHttp(fetcher as never)({
+      key: 'server-only', keywords: '海底捞', searchMode: 'text',
+      region: '北京市', cityLimit: false, showFields: 'business,photos',
+    })
+
+    const url = new URL(fetcher.mock.calls[0][0] as string)
+    expect(url.origin + url.pathname).toBe('https://restapi.amap.com/v5/place/text')
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      key: 'server-only', show_fields: 'business,photos', keywords: '海底捞', region: '北京市', city_limit: 'false',
+    })
+
+    const client = { search: vi.fn().mockResolvedValue([]) }
+    const service = createPlaceSearchService({ client, cache: createMemorySearchCache() })
+    await expect(service.searchPlaces({ keywords: '海底捞', city: '北京市', searchMode: 'text', cityLimit: false }))
+      .resolves.toMatchObject({ items: [] })
+    expect(cacheKeyFor({ keywords: '海底捞', city: '北京市', searchMode: 'text', cityLimit: true }))
+      .not.toBe(cacheKeyFor({ keywords: '海底捞', city: '北京市', searchMode: 'text', cityLimit: false }))
+    expect(cacheKeyFor({ keywords: '海底捞', city: '北京市', searchMode: 'text', center: query.center, radiusMeters: 5_000 }))
+      .not.toBe(cacheKeyFor({ keywords: '海底捞', city: '北京市', center: query.center, radiusMeters: 5_000 }))
+  })
+
+  it('rounds coordinates to at most 6 decimal places for Amap V5 around queries', async () => {
+    const http = vi.fn().mockResolvedValue({ status: '1', pois: [] })
+    await createAmapClient({ key: 'server-only', http }).search({
+      keywords: '咖啡',
+      city: '',
+      center: { latitude: 31.230416123, longitude: 121.473701987 },
+      radiusMeters: 3_000,
+    })
+
+    expect(http).toHaveBeenCalledWith(expect.objectContaining({
+      location: '121.473702,31.230416',
+    }))
+  })
+
   it('provides a deployable CloudBase entrypoint', () => {
     const packageRoot = resolve(process.cwd(), 'cloudfunctions/place-search')
     const manifest = JSON.parse(readFileSync(resolve(packageRoot, 'package.json'), 'utf8')) as { main: string }

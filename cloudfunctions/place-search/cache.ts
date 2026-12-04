@@ -32,14 +32,17 @@ async function atStage<T>(stage: PlaceSearchDiagnosticStage, task: () => Promise
 function normalizeText(value: string) { return value.trim().toLocaleLowerCase('zh-CN') }
 
 export function cacheKeyFor(query: PlaceSearchQuery) {
+  const isText = query.searchMode === 'text'
   const normalized = JSON.stringify({
     keywords: normalizeText(query.keywords),
-    latitude: query.center.latitude,
-    longitude: query.center.longitude,
+    latitude: isText ? 0 : (query.center?.latitude ?? 0),
+    longitude: isText ? 0 : (query.center?.longitude ?? 0),
     city: normalizeText(query.city),
-    radiusMeters: query.radiusMeters,
+    radiusMeters: isText ? 0 : (query.radiusMeters ?? 0),
     types: query.types ? normalizeText(query.types) : '',
-    // 仅翻页请求单独缓存；page 1/缺省保持与旧 key 完全一致，兼容既有缓存条目。
+    // 仅翻页或文本检索/放开城市限制时写入额外键字段，保持原有 around 缓存 key 不变。
+    ...(isText ? { searchMode: 'text' } : {}),
+    ...(query.cityLimit === false ? { cityLimit: false } : {}),
     ...(query.page !== undefined && query.page > 1 ? { page: query.page } : {}),
   })
   return createHash('sha256').update(normalized).digest('hex')
@@ -54,16 +57,24 @@ export function createMemorySearchCache(): PlaceSearchCache & { keyFor(query: Pl
   }
 }
 
+function validCenter(center: PlaceSearchQuery['center']): boolean {
+  return Boolean(center && typeof center === 'object'
+    && Number.isFinite(center.latitude) && center.latitude >= -90 && center.latitude <= 90
+    && Number.isFinite(center.longitude) && center.longitude >= -180 && center.longitude <= 180)
+}
+
 function validate(query: PlaceSearchQuery) {
+  const isText = query?.searchMode === 'text'
   if (!query || typeof query !== 'object'
     || typeof query.keywords !== 'string'
     || (query.types !== undefined && (typeof query.types !== 'string' || !query.types.trim()))
-    || (!query.keywords.trim() && !(typeof query.types === 'string' && query.types.trim()))
+    || (!query.keywords.trim() && (isText || !(typeof query.types === 'string' && query.types.trim())))
     || typeof query.city !== 'string'
-    || !query.center || typeof query.center !== 'object'
-    || !Number.isFinite(query.center.latitude) || query.center.latitude < -90 || query.center.latitude > 90
-    || !Number.isFinite(query.center.longitude) || query.center.longitude < -180 || query.center.longitude > 180
-    || !Number.isFinite(query.radiusMeters) || query.radiusMeters <= 0 || query.radiusMeters > 50_000
+    || (isText
+      ? (query.center !== undefined && !validCenter(query.center))
+        || (query.radiusMeters !== undefined && (!Number.isFinite(query.radiusMeters) || query.radiusMeters <= 0 || query.radiusMeters > 50_000))
+      : !validCenter(query.center)
+        || !Number.isFinite(query.radiusMeters) || (query.radiusMeters ?? 0) <= 0 || (query.radiusMeters ?? 0) > 50_000)
     || (query.page !== undefined && (!Number.isInteger(query.page) || query.page < 1 || query.page > 100))) {
     throw new SafeError('INVALID_SEARCH_QUERY', 'Invalid place search query')
   }

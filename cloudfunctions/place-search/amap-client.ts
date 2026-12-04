@@ -5,9 +5,13 @@ import { createHttpsJsonFetch } from '../shared/https-json'
 
 export interface PlaceSearchQuery {
   keywords: string
-  center: GeoPoint
+  center?: GeoPoint
   city: string
-  radiusMeters: number
+  radiusMeters?: number
+  /** 搜索模式：around（周边圆圈，默认）或 text（全城/跨城关键字搜索）。 */
+  searchMode?: 'around' | 'text'
+  /** 是否严格限制在 city 行政区内；默认 city 非空时为 true。 */
+  cityLimit?: boolean
   /** 高德 POI 分类码（如 050000 餐饮服务）。提供后按分类检索，keywords 可为空。 */
   types?: string
   /** 高德周边搜索页码（1 基）。仅 >1 时发送，第 1 页走 API 默认值。 */
@@ -18,8 +22,9 @@ export interface AmapResponse { status?: unknown; pois?: unknown; info?: unknown
 export interface AmapHttpQuery {
   key: string
   keywords: string
-  location: string
-  radius: number
+  searchMode?: 'around' | 'text'
+  location?: string
+  radius?: number
   region?: string
   cityLimit: boolean
   showFields: string
@@ -108,6 +113,10 @@ function mapPoi(value: unknown): Place | undefined {
 
 type FetchLike = (input: string, init: { signal: AbortSignal }) => Promise<{ ok: boolean; json(): Promise<unknown> }>
 
+function formatCoord(value: number): string {
+  return String(Number(value.toFixed(6)))
+}
+
 export function createAmapHttp(
   fetcher: FetchLike = createHttpsJsonFetch(),
   diagnostic: (value: AmapDiagnostic) => void = value => console.error(value),
@@ -116,12 +125,15 @@ export function createAmapHttp(
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 8_000)
     try {
+      const isTextSearch = query.searchMode === 'text'
       const params = new URLSearchParams({
         key: query.key,
-        location: query.location,
-        radius: String(query.radius),
         show_fields: query.showFields,
       })
+      if (!isTextSearch) {
+        if (query.location) params.set('location', query.location)
+        if (query.radius !== undefined) params.set('radius', String(query.radius))
+      }
       if (query.keywords.trim()) params.set('keywords', query.keywords)
       if (query.types?.trim()) params.set('types', query.types.trim())
       if (query.region) {
@@ -131,7 +143,8 @@ export function createAmapHttp(
       if (query.pageSize !== undefined) params.set('page_size', String(query.pageSize))
       // 注意：v5 接口翻页参数是 page_num（v3 的 page 会被忽略，导致每次都返回第 1 页）。
       if (query.page !== undefined && query.page > 1) params.set('page_num', String(query.page))
-      const response = await fetcher(`https://restapi.amap.com/v5/place/around?${params}`, { signal: controller.signal })
+      const path = isTextSearch ? '/v5/place/text' : '/v5/place/around'
+      const response = await fetcher(`https://restapi.amap.com${path}?${params}`, { signal: controller.signal })
       if (!response.ok) throw new SafeError('AMAP_UNAVAILABLE', 'Place search is temporarily unavailable')
       return await response.json() as AmapResponse
     } catch (error) {
@@ -162,13 +175,19 @@ export function createAmapClient({
   if (!key) throw new SafeError('AMAP_NOT_CONFIGURED', 'Place search is not configured')
   return {
     async search(query) {
+      const region = query.city.trim()
+      const searchMode = query.searchMode === 'text' ? 'text' : 'around'
+      if (searchMode === 'around' && (!query.center || query.radiusMeters === undefined)) {
+        throw new SafeError('INVALID_SEARCH_QUERY', 'Invalid place search query')
+      }
       const response = await http({
         key,
         keywords: query.keywords.trim(),
-        location: `${query.center.longitude},${query.center.latitude}`,
-        radius: query.radiusMeters,
-        ...(query.city.trim() ? { region: query.city.trim() } : {}),
-        cityLimit: Boolean(query.city.trim()),
+        ...(searchMode === 'text' ? { searchMode: 'text' as const } : {}),
+        ...(query.center ? { location: `${formatCoord(query.center.longitude)},${formatCoord(query.center.latitude)}` } : {}),
+        ...(query.radiusMeters !== undefined ? { radius: query.radiusMeters } : {}),
+        ...(region ? { region } : {}),
+        cityLimit: region ? (query.cityLimit ?? true) : false,
         showFields: 'business,photos',
         pageSize: 25,
         ...(query.types?.trim() ? { types: query.types.trim() } : {}),

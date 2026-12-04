@@ -94,7 +94,7 @@ async function main(event, _context, injected) {
         let service;
         const matchPlaces = async (hint) => {
             const city = hint.city?.trim() || eventCity;
-            if (!center || !city)
+            if (!center && !city)
                 return [];
             if (!service) {
                 const cloudbase = sdk.init({ env: sdk.SYMBOL_CURRENT_ENV });
@@ -105,7 +105,22 @@ async function main(event, _context, injected) {
                     places: (0, public_places_1.createCloudBasePublicPlaceStore)(database),
                 });
             }
-            return (await service.searchPlaces({ keywords: hint.name, city, center, radiusMeters: 5_000 })).items;
+            const strict = (await service.searchPlaces({
+                keywords: hint.name,
+                city,
+                ...(center ? { center } : {}),
+                searchMode: 'text',
+                ...(city ? { cityLimit: true } : {}),
+            })).items;
+            if (strict.length > 0 || !city)
+                return strict;
+            return (await service.searchPlaces({
+                keywords: hint.name,
+                city,
+                ...(center ? { center } : {}),
+                searchMode: 'text',
+                cityLimit: false,
+            })).items;
         };
         return await createLinkImporter({ fetchPage: url_policy_1.fetchAllowedPage, matchPlaces })(event.url);
     }

@@ -65,6 +65,8 @@ export interface PlaceSearchQuery {
   city: string
   center: GeoPoint
   radiusMeters: number
+  searchMode?: 'around' | 'text'
+  cityLimit?: boolean
 }
 
 export type PlaceSearchInput = Omit<PlaceSearchQuery, 'center'>
@@ -109,7 +111,7 @@ export function createPlaceSearchController(deps: {
         ...place,
         distanceMeters: Math.round(distanceMeters(query.center, place.location)),
         ...(existingPoiIds.has(place.poiId) ? { status: 'existing' as const } : {}),
-      })),
+      })).sort((a, b) => a.distanceMeters - b.distanceMeters),
       stale: result.stale,
     }
   }
@@ -192,18 +194,44 @@ if (typeof Page === 'function') {
     },
 
     beginSearch(this: PlaceSearchPage, intent: number, locate: () => Promise<GeoPoint>) {
+      const city = this.values!.city.trim()
       const input: PlaceSearchInput = {
-        keywords: this.values!.keywords.trim(), city: this.values!.city.trim(), radiusMeters: 5_000,
+        keywords: this.values!.keywords.trim(),
+        city,
+        radiusMeters: 50_000,
+        searchMode: 'text',
+        ...(city ? { cityLimit: true } : {}),
       }
       this.setData({ status: 'searching', branches: [], selectedPoiIds: [], errorMessage: '', stale: false })
-      void controller.locateAndSearch(intent, input, locate).then(result => {
-        if (!result || !controller.isCurrent(intent)) return
-        const { branches } = result
-        this.setData({ status: branches.length ? 'ready' : 'empty', branches, stale: result.stale })
-      }).catch(error => {
+      void (async () => {
+        let center: GeoPoint
+        try {
+          center = await locate()
+        } catch (error) {
+          if (!controller.isCurrent(intent)) return
+          this.setData({ status: 'error', errorMessage: visibleError(error) })
+          return
+        }
         if (!controller.isCurrent(intent)) return
-        this.setData({ status: 'error', errorMessage: visibleError(error) })
-      })
+        try {
+          let result = await controller.locateAndSearch(intent, input, () => Promise.resolve(center))
+          if (!result || !controller.isCurrent(intent)) return
+          if (result.branches.length === 0 && city) {
+            const retry = await controller.locateAndSearch(
+              intent,
+              { ...input, cityLimit: false },
+              () => Promise.resolve(center),
+            )
+            if (!retry || !controller.isCurrent(intent)) return
+            result = retry
+          }
+          const { branches } = result
+          this.setData({ status: branches.length ? 'ready' : 'empty', branches, stale: result.stale })
+        } catch (error) {
+          if (!controller.isCurrent(intent)) return
+          this.setData({ status: 'error', errorMessage: visibleError(error) })
+        }
+      })()
     },
 
     onSelectionChange(this: PlaceSearchPage, event: PickerEvent) {

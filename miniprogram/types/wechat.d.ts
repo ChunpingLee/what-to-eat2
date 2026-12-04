@@ -38,10 +38,26 @@ declare const wx: {
     address?: string
     scale?: number
   }): void
+  chooseMedia(options: {
+    count?: number
+    mediaType?: Array<'image' | 'video'>
+    sourceType?: Array<'album' | 'camera'>
+    sizeType?: Array<'original' | 'compressed'>
+    success?(result: { tempFiles: Array<{ tempFilePath: string; size: number }> }): void
+    fail?(error: unknown): void
+  }): void
+  compressImage(options: {
+    src: string
+    quality?: number
+    compressedWidth?: number
+    success?(result: { tempFilePath: string }): void
+    fail?(error: unknown): void
+  }): void
   cloud: {
     DYNAMIC_CURRENT_ENV: string
     init(options: { env: string }): void
     callFunction<T>(options: { name: string; data: unknown }): Promise<WxCloudCallResult<T>>
+    uploadFile(options: { cloudPath: string; filePath: string }): Promise<{ fileID: string }>
   }
 }
 

@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "rootDir": "../..",
+    "outDir": "dist"
+  },
+  "include": [
+    "index.ts",
+    "extractor.ts",
+    "../place-search/amap-client.ts",
+    "../place-search/cache.ts",
+    "../shared/ai-client.ts",
+    "../shared/cloudbase-sdk.ts",
+    "../shared/https-json.ts",
+    "../shared/lbs-fusion.ts",
+    "../shared/public-places.ts",
+    "../shared/service-quota.ts",
+    "../../src/domain/favorites.ts",
+    "../../src/domain/geo.ts",
+    "../../src/shared/types.ts",
+    "../../src/shared/errors.ts"
+  ]
+}

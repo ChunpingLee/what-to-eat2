@@ -3,7 +3,29 @@
     <view class="avatar">🍜</view>
     <view class="profile-body">
       <view class="profile-title">我的</view>
-      <view class="profile-sub">收藏与个人数据只属于你</view>
+      <view class="profile-sub">收藏与美食笔记只属于你</view>
+    </view>
+  </view>
+
+  <view class="card stats-card">
+    <view class="stats-title">我的美食手账</view>
+    <view class="stats-grid">
+      <view class="stat-item">
+        <view class="stat-num">{{stats.total}}</view>
+        <view class="stat-label">全部收藏</view>
+      </view>
+      <view class="stat-item">
+        <view class="stat-num">{{stats.want}}</view>
+        <view class="stat-label">想去吃</view>
+      </view>
+      <view class="stat-item">
+        <view class="stat-num stat-love">{{stats.love}}</view>
+        <view class="stat-label">红榜店铺</view>
+      </view>
+      <view class="stat-item">
+        <view class="stat-num">{{stats.dishesCount}}</view>
+        <view class="stat-label">必点菜数</view>
+      </view>
     </view>
   </view>
 
@@ -11,7 +33,11 @@
     <view class="info-title">数据与隐私</view>
     <view class="info-row">
       <view class="info-emoji">🔒</view>
-      <view class="info-text">你可以删除本账号的收藏、导入记录、推荐反馈和用户记录。</view>
+      <view class="info-text">你可以删除本账号的收藏、美食笔记、导入记录、推荐反馈和用户记录。</view>
+    </view>
+    <view class="info-row">
+      <view class="info-emoji">🖼️</view>
+      <view class="info-text">截图识别仅在云端完成提取并立即删除临时图片，不留存原图。</view>
     </view>
     <view class="info-row">
       <view class="info-emoji">🌐</view>

@@ -1,4 +1,39 @@
-import { deleteAccount } from '../../services/cloud'
+import type { FavoriteEntry } from '../../shared/favorites'
+import { deleteAccount, listFavoriteEntries } from '../../services/cloud'
+
+export interface FoodStats {
+  total: number
+  want: number
+  visited: number
+  love: number
+  avoid: number
+  dishesCount: number
+}
+
+export function computeFoodStats(entries: readonly FavoriteEntry[]): FoodStats {
+  let want = 0
+  let visited = 0
+  let love = 0
+  let avoid = 0
+  let dishesCount = 0
+
+  for (const entry of entries) {
+    if (entry.meta.status === 'visited') visited += 1
+    else want += 1
+    if (entry.meta.verdict === 'love') love += 1
+    if (entry.meta.verdict === 'avoid') avoid += 1
+    dishesCount += entry.meta.recommendedDishes?.length ?? 0
+  }
+
+  return {
+    total: entries.length,
+    want,
+    visited,
+    love,
+    avoid,
+    dishesCount,
+  }
+}
 
 export function createDeleteAccountAction(deps: {
   confirm(): Promise<boolean>
@@ -13,7 +48,12 @@ export function createDeleteAccountAction(deps: {
   }
 }
 
-interface SettingsData { deleting: boolean; errorMessage: string }
+interface SettingsData {
+  stats: FoodStats
+  deleting: boolean
+  errorMessage: string
+}
+
 interface SettingsPage {
   data: SettingsData
   setData(data: Partial<SettingsData>): void
@@ -38,10 +78,17 @@ const deleteAccountAction = createDeleteAccountAction({
 
 if (typeof Page === 'function') {
   Page<SettingsPage>({
-    data: { deleting: false, errorMessage: '' },
+    data: {
+      stats: { total: 0, want: 0, visited: 0, love: 0, avoid: 0, dishesCount: 0 },
+      deleting: false,
+      errorMessage: '',
+    },
 
     onShow(this: SettingsPage) {
       this.getTabBar?.()?.setData({ selected: 2 })
+      void listFavoriteEntries()
+        .then(entries => this.setData({ stats: computeFoodStats(entries) }))
+        .catch(() => undefined)
     },
 
     async onDeleteAccount(this: SettingsPage) {
