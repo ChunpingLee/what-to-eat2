@@ -48,6 +48,25 @@ function textArray(value: unknown) {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : undefined
 }
 
+export function normalizePhotoUrl(url: string): string {
+  const clean = url.trim()
+  return clean ? clean.replace(/^http:\/\//i, 'https://') : ''
+}
+
+function photoArray(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const item of value) {
+    if (typeof item !== 'string') continue
+    const normalized = normalizePhotoUrl(item)
+    if (!normalized || seen.has(normalized)) continue
+    seen.add(normalized)
+    result.push(normalized)
+  }
+  return result.length > 0 ? result : undefined
+}
+
 function cleanLimitedTags(value: unknown, maxItems: number, maxLength: number): string[] {
   if (!Array.isArray(value)) return []
   const seen = new Set<string>()
@@ -104,7 +123,7 @@ export function normalizedPublicPlace(value: unknown): Place | undefined {
   const rating = number(record.rating)
   const averageCost = number(record.averageCost)
   const tags = textArray(record.tags)
-  const photos = textArray(record.photos)
+  const photos = photoArray(record.photos)
   const businessStatus = text(record.businessStatus)
   const openingHours = text(record.openingHours)
   const phone = text(record.phone)
@@ -176,6 +195,7 @@ export function createCloudBasePublicPlaceStore(database: PublicPlacesDatabase):
           // Best-effort read so mock or transient read failures never block upsert.
         }
         const merged = existing ? mergePublicPlace(place, {
+          ...(existing.photos?.length ? { photos: existing.photos } : {}),
           ...(existing.openingHours ? { openingHours: existing.openingHours } : {}),
           ...(existing.phone ? { phone: existing.phone } : {}),
           ...(existing.tencentPoiId ? { tencentPoiId: existing.tencentPoiId } : {}),

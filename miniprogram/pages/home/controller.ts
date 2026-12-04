@@ -14,6 +14,7 @@ export type HomeFavorite = NearbyFavoriteEntry & {
   poiId: string
   detailPath: string
   emoji: string
+  photoUrl?: string
   distanceLabel: string
   statusLabel: string
   verdictBadge: string
@@ -85,6 +86,12 @@ export function formatDistanceLabel(meters: number): string {
   if (meters < 1_000) return `${Math.round(meters)} 米`
   const km = meters / 1_000
   return km >= 10 ? `${Math.round(km)} 公里` : `${km.toFixed(1).replace(/\.0$/, '')} 公里`
+}
+
+/** 将历史缓存或第三方返回中的 http 图片地址规范为 https，避免真机拦截空白。 */
+export function normalizePhotoUrl(url: string): string {
+  const clean = url.trim()
+  return clean ? clean.replace(/^http:\/\//i, 'https://') : ''
 }
 
 function metaStatusLabel(meta: FavoriteMeta): string {
@@ -168,17 +175,22 @@ export function createHomeController(api: FavoritesApi) {
         const entries = await fetchEntries()
         const counts = computeCounts(entries, center, range)
         const items = sortNearbyFavoriteEntries(entries, center, range, filter)
-          .map(item => ({
-            ...item,
-            poiId: item.place.poiId,
-            detailPath: buildShareDetailPath(item.place.poiId),
-            emoji: categoryEmoji(item.place),
-            distanceLabel: formatDistanceLabel(item.distanceMeters),
-            statusLabel: metaStatusLabel(item.meta),
-            verdictBadge: metaVerdictBadge(item.meta),
-            dishesPreview: item.meta.recommendedDishes?.slice(0, 3).join(' · ') ?? '',
-            notePreview: item.meta.note ?? '',
-          }))
+          .map(item => {
+            const rawPhoto = item.place.photos?.find(url => typeof url === 'string' && url.trim().length > 0)
+            const photoUrl = rawPhoto ? normalizePhotoUrl(rawPhoto) : undefined
+            return {
+              ...item,
+              poiId: item.place.poiId,
+              detailPath: buildShareDetailPath(item.place.poiId),
+              emoji: categoryEmoji(item.place),
+              ...(photoUrl ? { photoUrl } : {}),
+              distanceLabel: formatDistanceLabel(item.distanceMeters),
+              statusLabel: metaStatusLabel(item.meta),
+              verdictBadge: metaVerdictBadge(item.meta),
+              dishesPreview: item.meta.recommendedDishes?.slice(0, 3).join(' · ') ?? '',
+              notePreview: item.meta.note ?? '',
+            }
+          })
         const markers = buildMarkers(items)
         lastSuccessfulItems = items
         lastSuccessfulCounts = counts

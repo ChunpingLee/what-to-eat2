@@ -184,4 +184,34 @@ describe('home lightweight local snapshot cache', () => {
     expect(cycleHomeRadius(5_000)).toBe(10_000)
     expect(cycleHomeRadius(10_000)).toBe(0)
   })
+
+  it('normalizes http favorite photos to https and omits photoUrl when absent', async () => {
+    const center = { latitude: 31.23, longitude: 121.47 }
+    const entries = [
+      {
+        place: {
+          poiId: 'p-http',
+          name: '老火锅',
+          location: { latitude: 31.231, longitude: 121.47 },
+          photos: ['http://store.is.autonavi.com/showpic/hp1.jpg'],
+        },
+        meta: { status: 'want' as const },
+      },
+      {
+        place: { poiId: 'p-none', name: '巷子面馆', location: { latitude: 31.232, longitude: 121.47 } },
+        meta: { status: 'want' as const },
+      },
+    ]
+    const controller = createHomeController({ listFavoriteEntries: vi.fn().mockResolvedValue(entries) })
+    const res = await controller.load(center, 5_000, 'all')
+
+    expect(res).toMatchObject({
+      status: 'ready',
+      items: [
+        { poiId: 'p-http', photoUrl: 'https://store.is.autonavi.com/showpic/hp1.jpg', emoji: '🍲' },
+        { poiId: 'p-none', emoji: '🍜' },
+      ],
+    })
+    expect(res.items[1].photoUrl).toBeUndefined()
+  })
 })

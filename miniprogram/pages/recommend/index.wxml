@@ -115,8 +115,8 @@
           <view class="top1-meta">{{item.metaText}}</view>
           <view wx:if="{{item.place.address}}" class="top1-address">{{item.place.address}}</view>
         </view>
-        <image wx:if="{{item.place.photos.length}}" class="top1-photo" src="{{item.place.photos[0]}}" mode="aspectFill" lazy-load />
-        <view wx:else class="top1-photo top1-photo-empty">🍽️</view>
+        <image wx:if="{{item.photoUrl}}" class="top1-photo" src="{{item.photoUrl}}" mode="aspectFill" lazy-load data-poi-id="{{item.poiId}}" binderror="onPhotoError" />
+        <view wx:else class="top1-photo top1-photo-empty">{{item.coverEmoji}}</view>
       </view>
 
       <view wx:if="{{item.oneLiner || item.signatureDishes.length}}" class="top1-enrich">
@@ -156,8 +156,8 @@
           </view>
           <view wx:if="{{item.place.address}}" class="r-address">{{item.place.address}}</view>
         </view>
-        <image wx:if="{{item.place.photos.length}}" class="r-photo" src="{{item.place.photos[0]}}" mode="aspectFill" lazy-load />
-        <view wx:else class="r-photo r-photo-empty">🍽️</view>
+        <image wx:if="{{item.photoUrl}}" class="r-photo" src="{{item.photoUrl}}" mode="aspectFill" lazy-load data-poi-id="{{item.poiId}}" binderror="onPhotoError" />
+        <view wx:else class="r-photo r-photo-empty">{{item.coverEmoji}}</view>
         <view class="r-score">
           <view class="r-score-num">{{item.scorePct}}</view>
           <view class="r-score-unit">匹配</view>

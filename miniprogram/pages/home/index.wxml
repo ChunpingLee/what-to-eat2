@@ -96,13 +96,19 @@
           />
         </view>
         <navigator wx:if="{{activeMapItem}}" url="{{activeMapItem.detailPath}}" class="map-card">
-          <view class="map-card-head">
-            <view class="map-card-title">{{activeMapItem.place.name}}</view>
-            <view class="status-badge badge-{{activeMapItem.meta.verdict || activeMapItem.meta.status}}">{{activeMapItem.verdictBadge}}</view>
-          </view>
-          <view class="map-card-meta">
-            <text class="list-distance">{{activeMapItem.distanceLabel}}</text>
-            <text wx:if="{{activeMapItem.place.address}}" class="map-card-address">{{activeMapItem.place.address}}</text>
+          <view class="map-card-top">
+            <image wx:if="{{activeMapItem.photoUrl}}" class="map-card-photo" src="{{activeMapItem.photoUrl}}" mode="aspectFill" lazy-load data-poi-id="{{activeMapItem.poiId}}" binderror="onPhotoError" />
+            <view wx:else class="map-card-photo map-card-photo-empty">{{activeMapItem.emoji}}</view>
+            <view class="map-card-info">
+              <view class="map-card-head">
+                <view class="map-card-title">{{activeMapItem.place.name}}</view>
+                <view class="status-badge badge-{{activeMapItem.meta.verdict || activeMapItem.meta.status}}">{{activeMapItem.verdictBadge}}</view>
+              </view>
+              <view class="map-card-meta">
+                <text class="list-distance">{{activeMapItem.distanceLabel}}</text>
+                <text wx:if="{{activeMapItem.place.address}}" class="map-card-address">{{activeMapItem.place.address}}</text>
+              </view>
+            </view>
           </view>
           <view wx:if="{{activeMapItem.dishesPreview || activeMapItem.notePreview}}" class="map-card-note">
             <text wx:if="{{activeMapItem.dishesPreview}}">必点：{{activeMapItem.dishesPreview}}</text>
@@ -127,10 +133,16 @@
             <view class="hero-badge">离你最近</view>
             <view class="hero-status-pill">{{items[0].statusLabel}}</view>
           </view>
-          <view class="hero-name">{{items[0].place.name}}</view>
-          <view class="hero-meta">
-            <text class="hero-distance">{{items[0].distanceLabel}}</text>
-            <text wx:if="{{items[0].place.address}}" class="hero-address">{{items[0].place.address}}</text>
+          <view class="hero-body">
+            <view class="hero-main">
+              <view class="hero-name">{{items[0].place.name}}</view>
+              <view class="hero-meta">
+                <text class="hero-distance">{{items[0].distanceLabel}}</text>
+                <text wx:if="{{items[0].place.address}}" class="hero-address">{{items[0].place.address}}</text>
+              </view>
+            </view>
+            <image wx:if="{{items[0].photoUrl}}" class="hero-photo" src="{{items[0].photoUrl}}" mode="aspectFill" lazy-load data-poi-id="{{items[0].poiId}}" binderror="onPhotoError" />
+            <view wx:else class="hero-photo hero-photo-empty">{{items[0].emoji}}</view>
           </view>
           <view wx:if="{{items[0].dishesPreview || items[0].notePreview}}" class="hero-note">
             <text wx:if="{{items[0].dishesPreview}}">必点：{{items[0].dishesPreview}}</text>
@@ -148,7 +160,8 @@
           <text class="section-note">{{items.length}} 家</text>
         </view>
         <navigator wx:for="{{items}}" wx:key="poiId" wx:if="{{index > 0}}" url="{{item.detailPath}}" class="list-card">
-          <view class="list-emoji">{{item.emoji}}</view>
+          <image wx:if="{{item.photoUrl}}" class="list-photo" src="{{item.photoUrl}}" mode="aspectFill" lazy-load data-poi-id="{{item.poiId}}" binderror="onPhotoError" />
+          <view wx:else class="list-photo list-photo-empty">{{item.emoji}}</view>
           <view class="list-body">
             <view class="list-title-row">
               <view class="list-name">{{item.place.name}}</view>

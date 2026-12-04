@@ -13,6 +13,10 @@ function trimmed(value) {
     const result = typeof value === 'string' ? value.trim() : undefined;
     return result || undefined;
 }
+function normalizePhotoUrl(value) {
+    const url = trimmed(value);
+    return url ? url.replace(/^http:\/\//i, 'https://') : undefined;
+}
 function numeric(value) {
     if (typeof value === 'number' && Number.isFinite(value))
         return value;
@@ -46,7 +50,7 @@ function mapPoi(value) {
         return undefined;
     const business = record(poi.business);
     const photos = Array.isArray(poi.photos) ? poi.photos.flatMap(photo => {
-        const url = trimmed(record(photo)?.url);
+        const url = normalizePhotoUrl(record(photo)?.url);
         return url ? [url] : [];
     }) : undefined;
     const address = trimmed(poi.address);

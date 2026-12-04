@@ -375,9 +375,42 @@
   line-height: 1.45;
 }
 
+.hero-body {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+
+.hero-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.hero-photo {
+  flex-shrink: 0;
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 22rpx;
+  border: 4rpx solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 6rpx 16rpx rgba(28, 25, 23, 0.16);
+  background: var(--hero-chip-bg);
+}
+
+.theme-popzine .hero-photo {
+  border: 4rpx solid #1E1916;
+}
+
+.hero-photo-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 52rpx;
+}
+
 .hero-name {
   position: relative;
-  font-size: 44rpx;
+  font-size: 40rpx;
   font-weight: 700;
   color: var(--hero-title);
   line-height: 1.3;
@@ -440,24 +473,29 @@
 .list-card {
   display: flex;
   align-items: center;
-  gap: 24rpx;
+  gap: 20rpx;
   margin-top: 20rpx;
-  padding: 24rpx 28rpx;
-  border-radius: 24rpx;
+  padding: 22rpx 24rpx;
+  border-radius: var(--radius-card);
   background: var(--card);
+  border: var(--border-w) solid var(--line);
   box-shadow: var(--shadow);
 }
 
-.list-emoji {
-  width: 80rpx;
-  height: 80rpx;
-  border-radius: 50%;
+.list-photo {
+  flex-shrink: 0;
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 20rpx;
+  background: var(--tag-bg);
+  border: var(--border-w) solid var(--line);
+}
+
+.list-photo-empty {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 40rpx;
-  background: var(--tag-soft);
-  flex-shrink: 0;
+  font-size: 46rpx;
 }
 
 .list-body {
@@ -547,6 +585,33 @@
   box-shadow: var(--shadow-lift);
 }
 
+.map-card-top {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+
+.map-card-photo {
+  flex-shrink: 0;
+  width: 100rpx;
+  height: 100rpx;
+  border-radius: 20rpx;
+  background: var(--tag-bg);
+  border: var(--border-w) solid var(--line);
+}
+
+.map-card-photo-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 48rpx;
+}
+
+.map-card-info {
+  flex: 1;
+  min-width: 0;
+}
+
 .map-card-head {
   display: flex;
   align-items: center;
@@ -555,9 +620,14 @@
 }
 
 .map-card-title {
-  font-size: 32rpx;
+  flex: 1;
+  min-width: 0;
+  font-size: 30rpx;
   font-weight: 700;
   color: var(--title);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .map-card-meta {

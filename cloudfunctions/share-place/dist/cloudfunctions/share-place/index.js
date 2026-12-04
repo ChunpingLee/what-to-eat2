@@ -46,7 +46,7 @@ function publicPlace(value) {
     const rating = optionalNumber(record, 'rating');
     const averageCost = optionalNumber(record, 'averageCost');
     const tags = optionalTextArray(record, 'tags');
-    const photos = optionalTextArray(record, 'photos');
+    const photos = optionalTextArray(record, 'photos')?.map(public_places_1.normalizePhotoUrl).filter(Boolean);
     const businessStatus = optionalText(record, 'businessStatus');
     const openingHours = optionalText(record, 'openingHours');
     const phone = optionalText(record, 'phone');
@@ -59,7 +59,7 @@ function publicPlace(value) {
         ...(rating === undefined ? {} : { rating }),
         ...(averageCost === undefined ? {} : { averageCost }),
         ...(tags ? { tags } : {}),
-        ...(photos ? { photos } : {}),
+        ...(photos && photos.length > 0 ? { photos } : {}),
         ...(businessStatus ? { businessStatus } : {}),
         ...(openingHours ? { openingHours } : {}),
         ...(phone ? { phone } : {}),

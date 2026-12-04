@@ -87,6 +87,7 @@ interface HomePage {
   onManualLocation(): void
   onRetry(): void
   onOpenLocation(event: OpenLocationEvent): void
+  onPhotoError(event: OpenLocationEvent): void
 }
 
 Page<HomePage>({
@@ -233,6 +234,18 @@ Page<HomePage>({
       address: typeof event.currentTarget.dataset.address === 'string' ? event.currentTarget.dataset.address : '',
       scale: 16,
     })
+  },
+
+  onPhotoError(this: HomePage, event: OpenLocationEvent) {
+    const poiId = typeof event.currentTarget.dataset.poiId === 'string' ? event.currentTarget.dataset.poiId : ''
+    if (!poiId) return
+    const items = this.data.items.map(item => (
+      item.poiId === poiId ? { ...item, photoUrl: undefined } : item
+    ))
+    const activeMapItem = this.data.activeMapItem?.poiId === poiId
+      ? { ...this.data.activeMapItem, photoUrl: undefined }
+      : this.data.activeMapItem
+    this.setData({ items, activeMapItem })
   },
 
 })

@@ -91,6 +91,9 @@ describe('V3 dual-theme service and page contracts', () => {
 
     expect(homeWxml).toContain('filter-strip')
     expect(homeWxml).toContain('bindtap="onCycleRadius"')
+    expect(homeWxml).toContain('hero-photo')
+    expect(homeWxml).toContain('list-photo')
+    expect(homeWxml).toContain('binderror="onPhotoError"')
     expect(recWxml).toContain('pick-mask')
     expect(recWxml).toContain('top1-metrics')
     expect(detailWxml).toContain('detail-sticky')

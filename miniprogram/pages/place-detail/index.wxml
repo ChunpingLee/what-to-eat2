@@ -7,9 +7,9 @@
   <view wx:if="{{status === 'error'}}" class="error">无法打开分享：{{errorMessage}}</view>
 
   <view wx:if="{{status === 'ready' && place}}" class="detail">
-    <swiper wx:if="{{place.photos.length}}" class="photos" indicator-dots indicator-color="rgba(255,255,255,0.4)" indicator-active-color="#FFFFFF" circular>
-      <swiper-item wx:for="{{place.photos}}" wx:key="*this">
-        <image class="photo" src="{{item}}" mode="aspectFill" />
+    <swiper wx:if="{{displayPhotos.length}}" class="photos" indicator-dots indicator-color="rgba(255,255,255,0.4)" indicator-active-color="#FFFFFF" circular>
+      <swiper-item wx:for="{{displayPhotos}}" wx:key="*this">
+        <image class="photo" src="{{item}}" mode="aspectFill" data-src="{{item}}" binderror="onPhotoError" />
       </swiper-item>
     </swiper>
     <view wx:else class="cover-fallback">

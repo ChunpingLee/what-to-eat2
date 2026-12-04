@@ -504,6 +504,36 @@ describe('place search cloud function', () => {
     })
   })
 
+  it('upgrades http AMap photo URLs to https and preserves cached photos when fresh searches omit them', async () => {
+    const httpClient = createAmapClient({
+      key: 'server-only',
+      http: async () => ({
+        status: '1',
+        pois: [{
+          id: 'p-photo',
+          name: '有图火锅',
+          location: '121.47,31.23',
+          photos: [{ url: 'http://store.is.autonavi.com/showpic/abc123' }],
+        }],
+      }),
+    })
+    const amapPlaces = await httpClient.search(query)
+    expect(amapPlaces[0].photos).toEqual(['https://store.is.autonavi.com/showpic/abc123'])
+
+    const documents = new Map<string, Record<string, unknown>>()
+    const store = createCloudBasePublicPlaceStore(publicPlacesDatabase(documents) as never)
+    documents.set(publicPlaceDocumentId('p-photo'), {
+      poiId: 'p-photo',
+      name: '有图火锅',
+      location: query.center,
+      photos: ['http://store.is.autonavi.com/showpic/abc123'],
+      sourceUpdatedAt: '2026-12-01T00:00:00.000Z',
+    })
+
+    await store.upsertMany([{ poiId: 'p-photo', name: '有图火锅', location: query.center }], '2026-12-04T00:00:00.000Z')
+    expect(documents.get(publicPlaceDocumentId('p-photo'))?.photos).toEqual(['https://store.is.autonavi.com/showpic/abc123'])
+  })
+
   it('provides a deployable CloudBase entrypoint', () => {
     const packageRoot = resolve(process.cwd(), 'cloudfunctions/place-search')
     const manifest = JSON.parse(readFileSync(resolve(packageRoot, 'package.json'), 'utf8')) as { main: string }

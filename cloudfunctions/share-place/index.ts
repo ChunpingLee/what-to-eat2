@@ -4,6 +4,7 @@ import { selectCloudBaseSdk } from '../shared/cloudbase-sdk'
 import {
   createCloudBasePublicPlaceStore,
   normalizedPlaceEnrichment,
+  normalizePhotoUrl,
   type PublicPlacesDatabase,
 } from '../shared/public-places'
 
@@ -63,7 +64,7 @@ function publicPlace(value: unknown): Place | undefined {
   const rating = optionalNumber(record, 'rating')
   const averageCost = optionalNumber(record, 'averageCost')
   const tags = optionalTextArray(record, 'tags')
-  const photos = optionalTextArray(record, 'photos')
+  const photos = optionalTextArray(record, 'photos')?.map(normalizePhotoUrl).filter(Boolean)
   const businessStatus = optionalText(record, 'businessStatus')
   const openingHours = optionalText(record, 'openingHours')
   const phone = optionalText(record, 'phone')
@@ -76,7 +77,7 @@ function publicPlace(value: unknown): Place | undefined {
     ...(rating === undefined ? {} : { rating }),
     ...(averageCost === undefined ? {} : { averageCost }),
     ...(tags ? { tags } : {}),
-    ...(photos ? { photos } : {}),
+    ...(photos && photos.length > 0 ? { photos } : {}),
     ...(businessStatus ? { businessStatus } : {}),
     ...(openingHours ? { openingHours } : {}),
     ...(phone ? { phone } : {}),

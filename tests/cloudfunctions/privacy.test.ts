@@ -31,6 +31,7 @@ describe('private place sharing', () => {
     const publicPlace = {
       poiId: 'p1', name: '示例餐厅', address: '人民路 1 号',
       location: { latitude: 31.23, longitude: 121.47 }, categories: ['餐饮'],
+      photos: ['https://store.is.autonavi.com/showpic/p1.jpg'],
       openingHours: '10:00-22:00', phone: '021-12345678',
       enrichment: {
         signatureDishes: ['招牌红烧肉'],
@@ -43,6 +44,7 @@ describe('private place sharing', () => {
     const repo = {
       findPublicByPoiId: vi.fn().mockResolvedValue({
         ...publicPlace,
+        photos: ['http://store.is.autonavi.com/showpic/p1.jpg'],
         owner: 'u1',
         note: '私密备注',
         verdict: 'avoid',

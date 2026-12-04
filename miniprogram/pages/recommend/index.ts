@@ -18,7 +18,7 @@ import {
 } from '../../services/cloud'
 import { chooseManualLocation, getCurrentLocation } from '../../services/location'
 import { readTheme, syncPageTheme, type ThemeId } from '../../services/theme'
-import { formatDistanceLabel } from '../home/controller'
+import { categoryEmoji, formatDistanceLabel, normalizePhotoUrl } from '../home/controller'
 
 type RecommendationStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'locationRequired' | 'error'
 type PreferenceMode = 'any' | 'category' | 'keywords' | 'random' | 'scene'
@@ -50,6 +50,8 @@ export interface DisplayItem extends RecommendationItem, DisplayBars {
   costText?: string
   walkText?: string
   driveText?: string
+  photoUrl?: string
+  coverEmoji: string
   oneLiner?: string
   signatureDishes: string[]
   enrichTags: string[]
@@ -169,6 +171,7 @@ interface RecommendationPage {
   onRetryLoadMore(): void
   onAddFavorite(event: DatasetEvent): Promise<void>
   onOpenLocation(event: DatasetEvent): void
+  onPhotoError(event: DatasetEvent): void
 }
 
 const radiusValues = [1_000, 3_000, 5_000, 10_000]
@@ -454,6 +457,8 @@ export function toDisplayItem(
   const metaText = ctx.travelMode === 'bicycling' && item.travelMinutes !== undefined
     ? `${distanceText} · 骑行约 ${item.travelMinutes} 分钟`
     : distanceText
+  const rawPhoto = item.place.photos?.find(url => typeof url === 'string' && url.trim().length > 0)
+  const photoUrl = rawPhoto ? normalizePhotoUrl(rawPhoto) : undefined
   return {
     ...item,
     ...bars,
@@ -463,6 +468,8 @@ export function toDisplayItem(
     rankIndex,
     scorePct: Math.round(item.score),
     metaText,
+    coverEmoji: categoryEmoji(item.place),
+    ...(photoUrl ? { photoUrl } : {}),
     ...(item.walkingMinutes !== undefined ? { walkText: `🚶 步行 ${item.walkingMinutes} 分钟` } : {}),
     ...(item.drivingMinutes !== undefined ? { driveText: `🚗 驾车 ${item.drivingMinutes} 分钟` } : {}),
     ...(item.place.averageCost !== undefined && item.place.averageCost > 0
@@ -1140,6 +1147,15 @@ if (typeof Page === 'function') {
         address: textValue(event.currentTarget.dataset.address),
         scale: 16,
       })
+    },
+
+    onPhotoError(this: RecommendationPage, event: DatasetEvent) {
+      const poiId = textValue(event.currentTarget.dataset.poiId)
+      if (!poiId) return
+      const items = this.data.items.map(item => (
+        item.poiId === poiId ? { ...item, photoUrl: undefined } : item
+      ))
+      this.setData({ items })
     },
   })
 }

@@ -17,7 +17,7 @@ import {
 } from '../../services/cloud'
 import { buildShareDetailPath, validateSharePoiId } from '../../shared/share'
 import { readTheme, syncPageTheme, type ThemeId } from '../../services/theme'
-import { categoryEmoji } from '../home/controller'
+import { categoryEmoji, normalizePhotoUrl } from '../home/controller'
 
 export interface ShareOptions { v: 1; poiId: string }
 
@@ -101,6 +101,7 @@ interface DetailData {
   theme: ThemeId
   status: DetailStatus
   place?: Place
+  displayPhotos: string[]
   coverEmoji: string
   categoriesText: string
   adding: boolean
@@ -133,6 +134,7 @@ interface PlaceDetailPage {
   applyFavoriteMeta(meta?: FavoriteMeta): void
   onOpenLocation(): void
   onCallPhone(): void
+  onPhotoError(event: { currentTarget: { dataset: { src?: unknown } } }): void
   onAddFavorite(): Promise<void>
   onMoodSelect(event: MoodEvent): void
   onDishesInput(event: InputEvent): void
@@ -175,6 +177,7 @@ if (typeof Page === 'function') {
     data: {
       theme: readTheme(),
       status: 'loading',
+      displayPhotos: [],
       coverEmoji: '🍽️',
       categoriesText: '',
       adding: false,
@@ -198,9 +201,11 @@ if (typeof Page === 'function') {
         return
       }
       void controller.load(payload).then(place => {
+        const displayPhotos = (place.photos ?? []).map(normalizePhotoUrl).filter(Boolean)
         this.setData({
           status: 'ready',
           place,
+          displayPhotos,
           coverEmoji: categoryEmoji(place),
           categoriesText: place.categories?.join('、') || '',
           errorMessage: '',
@@ -208,8 +213,10 @@ if (typeof Page === 'function') {
         void controller.loadMyFavorite().then(meta => this.applyFavoriteMeta(meta)).catch(() => undefined)
         void controller.fusePlace().then(fused => {
           if (fused) {
+            const fusedPhotos = (fused.photos ?? []).map(normalizePhotoUrl).filter(Boolean)
             this.setData({
               place: fused,
+              displayPhotos: fusedPhotos,
               coverEmoji: categoryEmoji(fused),
               categoriesText: fused.categories?.join('、') || '',
             })
@@ -262,6 +269,14 @@ if (typeof Page === 'function') {
       const phoneNumber = raw.split(/[;；,\s]+/).map(item => item.trim()).find(Boolean)
       if (!phoneNumber) return
       wx.makePhoneCall({ phoneNumber, fail: () => undefined })
+    },
+
+    onPhotoError(this: PlaceDetailPage, event: { currentTarget: { dataset: { src?: unknown } } }) {
+      const failedSrc = typeof event.currentTarget.dataset.src === 'string' ? event.currentTarget.dataset.src : ''
+      if (!failedSrc) return
+      this.setData({
+        displayPhotos: this.data.displayPhotos.filter(url => url !== failedSrc),
+      })
     },
 
     async onAddFavorite(this: PlaceDetailPage) {

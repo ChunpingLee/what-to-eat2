@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.PublicPlacePersistenceError = void 0;
 exports.publicPlaceDocumentId = publicPlaceDocumentId;
+exports.normalizePhotoUrl = normalizePhotoUrl;
 exports.normalizedPlaceEnrichment = normalizedPlaceEnrichment;
 exports.normalizedPublicPlace = normalizedPublicPlace;
 exports.mergePublicPlace = mergePublicPlace;
@@ -29,6 +30,26 @@ function number(value) {
 }
 function textArray(value) {
     return Array.isArray(value) ? value.filter((item) => typeof item === 'string') : undefined;
+}
+function normalizePhotoUrl(url) {
+    const clean = url.trim();
+    return clean ? clean.replace(/^http:\/\//i, 'https://') : '';
+}
+function photoArray(value) {
+    if (!Array.isArray(value))
+        return undefined;
+    const seen = new Set();
+    const result = [];
+    for (const item of value) {
+        if (typeof item !== 'string')
+            continue;
+        const normalized = normalizePhotoUrl(item);
+        if (!normalized || seen.has(normalized))
+            continue;
+        seen.add(normalized);
+        result.push(normalized);
+    }
+    return result.length > 0 ? result : undefined;
 }
 function cleanLimitedTags(value, maxItems, maxLength) {
     if (!Array.isArray(value))
@@ -93,7 +114,7 @@ function normalizedPublicPlace(value) {
     const rating = number(record.rating);
     const averageCost = number(record.averageCost);
     const tags = textArray(record.tags);
-    const photos = textArray(record.photos);
+    const photos = photoArray(record.photos);
     const businessStatus = text(record.businessStatus);
     const openingHours = text(record.openingHours);
     const phone = text(record.phone);
@@ -166,6 +187,7 @@ function createCloudBasePublicPlaceStore(database) {
                     // Best-effort read so mock or transient read failures never block upsert.
                 }
                 const merged = existing ? mergePublicPlace(place, {
+                    ...(existing.photos?.length ? { photos: existing.photos } : {}),
                     ...(existing.openingHours ? { openingHours: existing.openingHours } : {}),
                     ...(existing.phone ? { phone: existing.phone } : {}),
                     ...(existing.tencentPoiId ? { tencentPoiId: existing.tencentPoiId } : {}),

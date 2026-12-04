@@ -986,6 +986,32 @@ describe('M3 scenes, personal feedback, and 10s picker', () => {
     expect(page).toContain('bindtap="onCycleBudgetPreset"')
     expect(page).toContain('bindtap="onResetFilters"')
     expect(page).toContain('onCloseFilters')
+    expect(page).toContain('binderror="onPhotoError"')
     expect(page).not.toMatch(/<input[^>]*\bvalue=/)
+  })
+
+  it('upgrades http photo URLs to https and picks category cover emojis for no-photo items', () => {
+    const ctx = { maxMinutes: 30, radiusMeters: 5_000, travelMode: 'walking' as const }
+    const withHttpPhoto = toDisplayItem({
+      place: place(1, { name: '老火锅', photos: ['http://store.is.autonavi.com/showpic/hotpot.jpg'] }),
+      distanceMeters: 200,
+      travelMinutes: 3,
+      travelTimeUnavailable: false,
+      score: 90,
+      reasons: [],
+    }, 0, ctx)
+    expect(withHttpPhoto.photoUrl).toBe('https://store.is.autonavi.com/showpic/hotpot.jpg')
+    expect(withHttpPhoto.coverEmoji).toBe('🍲')
+
+    const noPhotoSushi = toDisplayItem({
+      place: place(2, { name: '街角寿司', categories: ['日料'] }),
+      distanceMeters: 300,
+      travelMinutes: 5,
+      travelTimeUnavailable: false,
+      score: 85,
+      reasons: [],
+    }, 1, ctx)
+    expect(noPhotoSushi.photoUrl).toBeUndefined()
+    expect(noPhotoSushi.coverEmoji).toBe('🍣')
   })
 })
