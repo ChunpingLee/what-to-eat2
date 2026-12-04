@@ -1,6 +1,15 @@
 import { distanceMeters } from './geo'
 import type { GeoPoint } from './types'
 
+export interface PlaceEnrichment {
+  signatureDishes: string[]
+  flavorTags: string[]
+  sceneTags: string[]
+  oneLiner?: string
+  enrichedAt: string
+  sourceNote?: string
+}
+
 export interface Place {
   poiId: string
   name: string
@@ -17,6 +26,7 @@ export interface Place {
   phone?: string
   tencentPoiId?: string
   fusedAt?: string
+  enrichment?: PlaceEnrichment
 }
 export type FavoriteSource = 'search' | 'link' | 'recommendation' | 'share' | 'screenshot'
 export type FavoriteStatus = 'want' | 'visited'

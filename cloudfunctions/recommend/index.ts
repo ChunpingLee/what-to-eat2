@@ -1,13 +1,16 @@
-import type { Place } from '../../src/domain/favorites'
+import { createHash } from 'node:crypto'
+import type { FavoriteEntry, Place, PlaceEnrichment } from '../../src/domain/favorites'
 import { distanceMeters } from '../../src/domain/geo'
+import { findRecommendScene, type RecommendSceneId } from '../../src/domain/recommend-scenes'
 import { findRestaurantCategory, restaurantCategoryAliases } from '../../src/domain/restaurant-categories'
-import type { GeoPoint, TravelMode } from '../../src/shared/types'
+import type { GeoPoint } from '../../src/shared/types'
 import {
   rankRecommendations,
   type RankedPlace,
   type RecommendationCandidate,
   type RecommendationRequest,
 } from '../../src/domain/recommendation'
+import { createCloudBaseFavoritesRepository, type CloudBaseFavoritesDatabase } from '../favorites/repository'
 import { createAmapClient, type PlaceSearchQuery } from '../place-search/amap-client'
 import {
   createCloudBaseSearchCache,
@@ -21,8 +24,13 @@ import {
   createCloudBaseRouteRateLimiter,
   type CloudBaseRouteRateLimitDatabase,
 } from '../place-routes/rate-limiter'
-import { selectCloudBaseSdk } from '../shared/cloudbase-sdk'
-import { createCloudBasePublicPlaceStore, type PublicPlacesDatabase } from '../shared/public-places'
+import { ensureAccountWritable, type AccountTransaction } from '../shared/account-state'
+import { selectCloudBaseSdk, wxContextFromEnv } from '../shared/cloudbase-sdk'
+import {
+  createCloudBasePublicPlaceStore,
+  normalizedPublicPlace,
+  type PublicPlacesDatabase,
+} from '../shared/public-places'
 
 export type { RouteTimesClient } from '../place-routes/amap-routes'
 
@@ -44,6 +52,17 @@ export interface RecommendationResult {
   hasMore: boolean
 }
 
+export interface PersonalRecommendationContext {
+  favorites: FavoriteEntry[]
+  dismissedPoiIds: Set<string>
+}
+
+export type RecommendFeedbackEvent =
+  | { action: 'dismiss'; poiId: string; scene?: string }
+  | { action: 'pick'; poiId: string; scene?: string }
+
+export type RecommendEvent = RecommendationRequest | RecommendFeedbackEvent
+
 export class RecommendationRequestError extends Error {
   readonly code = 'INVALID_RECOMMENDATION_REQUEST'
 
@@ -56,6 +75,7 @@ export class RecommendationRequestError extends Error {
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 const text = (value: string | undefined) => value?.trim() ?? ''
 const normalized = (value: string) => value.trim().toLocaleLowerCase('zh-CN')
+const DISMISS_TTL_MS = 24 * 60 * 60 * 1_000
 
 function validPoint(point: RecommendationRequest['center']): boolean {
   return finite(point?.latitude) && point.latitude >= -90 && point.latitude <= 90
@@ -80,7 +100,8 @@ function validPage(page: RecommendationRequest['page']): boolean {
 
 function validate(request: RecommendationRequest): void {
   if (!request || typeof request !== 'object') throw new RecommendationRequestError()
-  const hasPreference = Boolean(text(request.category) || text(request.keywords) || request.random)
+  const scene = findRecommendScene(request.scene)
+  const hasPreference = Boolean(text(request.category) || text(request.keywords) || request.random || scene)
   if (!hasPreference || !validPoint(request.center)
     || !finite(request.radiusMeters) || request.radiusMeters <= 0 || request.radiusMeters > 50_000
     || !['walking', 'bicycling', 'driving'].includes(request.travelMode)
@@ -92,19 +113,45 @@ function validate(request: RecommendationRequest): void {
 }
 
 function searchable(place: Place): string[] {
-  return [place.name, ...(place.categories ?? []), ...(place.tags ?? [])]
+  return [
+    place.name,
+    ...(place.categories ?? []),
+    ...(place.tags ?? []),
+    ...(place.enrichment?.signatureDishes ?? []),
+    ...(place.enrichment?.flavorTags ?? []),
+    ...(place.enrichment?.sceneTags ?? []),
+  ]
     .map(normalized)
     .filter(Boolean)
 }
 
+function effectivePreference(request: RecommendationRequest): {
+  random: boolean
+  category?: string
+  keywords?: string
+  sceneKeywords: readonly string[]
+} {
+  if (request.random) return { random: true, sceneKeywords: [] }
+  if (text(request.category) || text(request.keywords)) {
+    return { random: false, category: request.category, keywords: request.keywords, sceneKeywords: [] }
+  }
+  const scene = findRecommendScene(request.scene)
+  if (!scene || scene.useRestaurantTypecode || scene.fromFavorites) {
+    return { random: true, sceneKeywords: [] }
+  }
+  return { random: false, sceneKeywords: scene.preferenceKeywords }
+}
+
 function matchesPreference(place: Place, request: RecommendationRequest): boolean {
-  if (request.random) return true
+  const pref = effectivePreference(request)
+  if (pref.random) return true
+  if (!pref.category && !pref.keywords) return true
   const values = searchable(place)
   const joined = values.join(' ')
-  const category = normalized(text(request.category))
-  const keywords = text(request.keywords).split(/[\s,，、/]+/).map(normalized).filter(Boolean)
+  const category = normalized(text(pref.category))
+  const keywords = text(pref.keywords).split(/[\s,，、/]+/).map(normalized).filter(Boolean)
   const categoryMatch = category
-    ? restaurantCategoryAliases(request.category).some(alias => joined.includes(normalized(alias)))
+    ? restaurantCategoryAliases(pref.category).some(alias => joined.includes(normalized(alias)))
     : false
   const keywordsMatch = keywords.length ? keywords.every(keyword => joined.includes(keyword)) : false
   return categoryMatch || keywordsMatch
@@ -131,11 +178,21 @@ function searchFilter(request: RecommendationRequest): { keywords: string; types
   // 改用分类码检索周边全部餐饮门店。
   if (request.random) return { keywords: '', types: RESTAURANT_TYPECODE }
   if (text(request.keywords)) return { keywords: text(request.keywords) }
-  const category = findRestaurantCategory(request.category)
-  return {
-    keywords: category?.searchKeyword ?? text(request.category),
-    ...(category?.typecode ? { types: category.typecode } : {}),
+  if (text(request.category)) {
+    const category = findRestaurantCategory(request.category)
+    return {
+      keywords: category?.searchKeyword ?? text(request.category),
+      ...(category?.typecode ? { types: category.typecode } : {}),
+    }
   }
+  const scene = findRecommendScene(request.scene)
+  if (scene) {
+    return {
+      keywords: scene.searchKeywords,
+      types: scene.typecodes ?? RESTAURANT_TYPECODE,
+    }
+  }
+  return { keywords: '', types: RESTAURANT_TYPECODE }
 }
 
 function withRouteTimes(
@@ -179,73 +236,131 @@ async function fetchChipTimes(
   return times
 }
 
+function scoringRequestFor(request: RecommendationRequest): RecommendationRequest {
+  return request
+}
+
 export function createRecommendHandler(deps: {
   searchClient: RecommendationSearchClient
   routeClient: RouteTimesClient
   distanceClient: DistanceTimesClient
+  userContext?: {
+    loadPersonalContext(): Promise<PersonalRecommendationContext>
+  }
+  enrichLookup?: {
+    findCachedEnrichment(poiIds: string[]): Promise<Map<string, PlaceEnrichment>>
+  }
 }) {
   return async (request: RecommendationRequest): Promise<RecommendationResult> => {
     validate(request)
-    // 翻页请求累积读取第 1..N 页（前页通常命中缓存）：按合并后的候选全局排序，
-    // 第 N 页取 [(N-1)*10, (N-1)*10+20)，避免跳过前页候选池中的第 11-20 名。
     const pageIndex = request.page ?? 1
     const offset = (pageIndex - 1) * RESULT_PAGE_SIZE
     // 无 maxMinutes 时 travelMinutes 不参与打分与过滤，窗口收敛到返回页大小即可。
     const routeWindowSize = request.maxMinutes === undefined ? RESULT_PAGE_SIZE : ROUTE_CANDIDATE_WINDOW
 
-    const fetchSearchPage = (page: number) => deps.searchClient.search({
-      ...searchFilter(request),
-      center: request.center,
-      city: '',
-      radiusMeters: request.radiusMeters,
-      ...(page > 1 ? { page } : {}),
-    })
-    const seenPoiIds = new Set<string>()
-    const searched: Place[] = []
-    const mergePage = (result: PlaceSearchResult): void => {
-      for (const place of result.items) {
-        if (seenPoiIds.has(place.poiId)) continue
-        seenPoiIds.add(place.poiId)
-        searched.push(place)
-      }
-    }
-    const filterPool = () => searched
-      .map(place => ({ place, distanceMeters: distanceMeters(request.center, place.location) }))
-      .filter(candidate => candidate.distanceMeters <= request.radiusMeters
-        && matchesPreference(candidate.place, request)
-        && matchesBudget(candidate.place, request.budget))
+    const personalContext = deps.userContext
+      ? await deps.userContext.loadPersonalContext().catch(() => ({ favorites: [], dismissedPoiIds: new Set<string>() }))
+      : undefined
+    const favoriteMetaByPoiId = new Map((personalContext?.favorites ?? []).map(entry => [entry.place.poiId, entry.meta]))
+    const dismissedPoiIds = personalContext?.dismissedPoiIds ?? new Set<string>()
+    const excludeAvoid = request.excludeAvoid !== false
 
-    const searchResults: PlaceSearchResult[] = []
-    searchResults.push(...await Promise.all(
-      Array.from({ length: pageIndex }, (_, index) => fetchSearchPage(index + 1))))
-    for (const result of searchResults) mergePage(result)
-    let candidates = filterPool()
-    // 高德相邻页会重复返回、硬过滤会进一步缩减满页搜索结果：候选池盖不住本页窗口时
-    // 继续向后翻搜索页，凑满窗口、源穷尽或达到页数上限为止，保证每次上滑尽量拿满一页。
-    while (searchResults.length < MAX_REQUEST_PAGE
-      && searchResults[searchResults.length - 1].items.length >= SEARCH_PAGE_SIZE
-      && candidates.length < offset + routeWindowSize) {
-      let result: PlaceSearchResult
-      try {
-        result = await fetchSearchPage(searchResults.length + 1)
-      } catch {
-        break // 补页失败不让整个请求失败：用现有池子返回已排好名的一页。
-      }
-      searchResults.push(result)
-      mergePage(result)
-      candidates = filterPool()
+    const isAllowedCandidate = (place: Place): boolean => {
+      if (dismissedPoiIds.has(place.poiId)) return false
+      const meta = favoriteMetaByPoiId.get(place.poiId)
+      if (excludeAvoid && meta?.verdict === 'avoid') return false
+      return true
     }
-    const latest = searchResults[searchResults.length - 1]
-    const preRanked = rankRecommendations(candidates, request).slice(offset, offset + routeWindowSize)
+
+    const buildCandidate = (place: Place): RecommendationCandidate => {
+      const meta = favoriteMetaByPoiId.get(place.poiId)
+      return {
+        place,
+        distanceMeters: distanceMeters(request.center, place.location),
+        ...(meta ? { personal: { status: meta.status, ...(meta.verdict ? { verdict: meta.verdict } : {}) } } : {}),
+      }
+    }
+
+    let candidates: RecommendationCandidate[] = []
+    let latestStale = false
+    let latestUpdatedAt = new Date().toISOString()
+    let hasMore = false
+
+    const scene = findRecommendScene(request.scene)
+    if (scene?.fromFavorites && !text(request.category) && !text(request.keywords)) {
+      const allFavorites = (personalContext?.favorites ?? []).map(entry => entry.place)
+      candidates = allFavorites
+        .filter(isAllowedCandidate)
+        .map(buildCandidate)
+        .filter(candidate => candidate.distanceMeters <= request.radiusMeters
+          && matchesBudget(candidate.place, request.budget))
+      hasMore = candidates.length > offset + RESULT_PAGE_SIZE
+    } else {
+      const fetchSearchPage = (page: number) => deps.searchClient.search({
+        ...searchFilter(request),
+        center: request.center,
+        city: '',
+        radiusMeters: request.radiusMeters,
+        ...(page > 1 ? { page } : {}),
+      })
+      const seenPoiIds = new Set<string>()
+      const searched: Place[] = []
+      const mergePage = (result: PlaceSearchResult): void => {
+        for (const place of result.items) {
+          if (seenPoiIds.has(place.poiId)) continue
+          seenPoiIds.add(place.poiId)
+          searched.push(place)
+        }
+      }
+      const filterPool = () => searched
+        .filter(isAllowedCandidate)
+        .map(buildCandidate)
+        .filter(candidate => candidate.distanceMeters <= request.radiusMeters
+          && matchesPreference(candidate.place, request)
+          && matchesBudget(candidate.place, request.budget))
+
+      const searchResults: PlaceSearchResult[] = []
+      searchResults.push(...await Promise.all(
+        Array.from({ length: pageIndex }, (_, index) => fetchSearchPage(index + 1))))
+      for (const result of searchResults) mergePage(result)
+      candidates = filterPool()
+      while (searchResults.length < MAX_REQUEST_PAGE
+        && searchResults[searchResults.length - 1].items.length >= SEARCH_PAGE_SIZE
+        && candidates.length < offset + routeWindowSize) {
+        let result: PlaceSearchResult
+        try {
+          result = await fetchSearchPage(searchResults.length + 1)
+        } catch {
+          break // 补页失败不让整个请求失败：用现有池子返回已排好名的一页。
+        }
+        searchResults.push(result)
+        mergePage(result)
+        candidates = filterPool()
+      }
+      const latest = searchResults[searchResults.length - 1]
+      latestStale = latest.stale
+      latestUpdatedAt = latest.sourceUpdatedAt
+      hasMore = pageIndex < MAX_REQUEST_PAGE
+        && (candidates.length > offset + RESULT_PAGE_SIZE
+          || latest.items.length >= SEARCH_PAGE_SIZE)
+    }
+
+    const scoringReq = scoringRequestFor(request)
+    const preRanked = rankRecommendations(candidates, scoringReq).slice(offset, offset + routeWindowSize)
     const routeCandidates: RecommendationCandidate[] = preRanked.map(item => ({
       place: item.place,
       distanceMeters: item.distanceMeters,
+      ...(favoriteMetaByPoiId.get(item.place.poiId) ? {
+        personal: {
+          status: favoriteMetaByPoiId.get(item.place.poiId)!.status,
+          ...(favoriteMetaByPoiId.get(item.place.poiId)!.verdict
+            ? { verdict: favoriteMetaByPoiId.get(item.place.poiId)!.verdict }
+            : {}),
+        },
+      } : {}),
     }))
     const routeLocations = routeCandidates.map(candidate => candidate.place.location)
 
-    // 步行/驾车时间统一走距离测量批量接口：一次调用覆盖整个候选窗口（餐厅为 origins、用户为
-    // destination 的方向反转），选定方式的结果直接复用为 chips，另一方式并行预取，共 2 次并行
-    // HTTP。仅骑行仍走逐条路径规划（v4 无批量形态，受 AMAP_ROUTE_QPS 限流），与批量预取并行。
     const chipModes = request.travelMode === 'bicycling'
       ? (['walking', 'driving'] as const)
       : (['walking', 'driving'] as const).filter(mode => mode !== request.travelMode)
@@ -259,7 +374,10 @@ export function createRecommendHandler(deps: {
     const selectedTimes = await selectedCall
     const routed = selectedTimes === undefined ? routeCandidates : withRouteTimes(routeCandidates, selectedTimes, request.maxMinutes)
 
-    const top = rankRecommendations(routed, request).slice(0, RESULT_PAGE_SIZE)
+    const top = rankRecommendations(routed, scoringReq).slice(0, RESULT_PAGE_SIZE)
+    const enrichByPoiId = deps.enrichLookup && top.length > 0
+      ? await deps.enrichLookup.findCachedEnrichment(top.map(item => item.place.poiId)).catch(() => new Map<string, PlaceEnrichment>())
+      : new Map<string, PlaceEnrichment>()
     const chipTimes = await chipCall
     const windowIndexByPoiId = new Map(routeCandidates.map((candidate, index) => [candidate.place.poiId, index]))
     const chipMinutes = (item: RankedPlace, mode: 'walking' | 'driving') => {
@@ -274,21 +392,19 @@ export function createRecommendHandler(deps: {
         ...(walkingMinutes === undefined ? {} : { walkingMinutes }),
         ...(drivingMinutes === undefined ? {} : { drivingMinutes }),
       }
+      const enrichment = item.place.enrichment ?? enrichByPoiId.get(item.place.poiId)
       return {
         ...item,
+        place: enrichment ? { ...item.place, enrichment } : item.place,
         travelTimeUnavailable: item.travelMinutes === undefined,
         ...displayTimes,
       }
     })
     return {
       items,
-      stale: latest.stale,
-      sourceUpdatedAt: latest.sourceUpdatedAt,
-      // 窗口之后仍有候选、或搜索源未穷尽时才允许继续上滑；页号达到上限后必须收敛，
-      // 否则下一次翻页会被 validPage 直接拒绝，客户端陷入「加载更多失败」重试循环。
-      hasMore: pageIndex < MAX_REQUEST_PAGE
-        && (candidates.length > offset + RESULT_PAGE_SIZE
-          || latest.items.length >= SEARCH_PAGE_SIZE),
+      stale: latestStale,
+      sourceUpdatedAt: latestUpdatedAt,
+      hasMore,
     }
   }
 }
@@ -303,33 +419,144 @@ export function createLazyRouteTimesClient(
   }
 }
 
+interface RecommendationEventsCollection {
+  where(query: Record<string, unknown>): {
+    limit(count: number): { get(): Promise<{ data: Array<Record<string, unknown>> }> }
+  }
+}
+
+interface RecommendationEventsDatabase {
+  collection(name: 'recommendation_events'): RecommendationEventsCollection
+}
+
+export type RecommendCloudBaseDatabase =
+  & CloudBaseCacheDatabase
+  & CloudBaseRouteRateLimitDatabase
+  & PublicPlacesDatabase
+  & CloudBaseFavoritesDatabase
+  & RecommendationEventsDatabase
+
+function eventDocId(openid: string, action: 'dismiss' | 'pick', poiId: string): string {
+  return createHash('sha256').update(`${openid}\0${action}\0${poiId}`).digest('hex')
+}
+
+export function createRecommendFeedbackHandler(deps: {
+  getOpenId(): string | undefined
+  database: { runTransaction<T>(callback: (transaction: AccountTransaction) => Promise<T>): Promise<T> }
+  now?: () => number
+}) {
+  const now = deps.now ?? Date.now
+  return async (event: RecommendFeedbackEvent) => {
+    const openid = deps.getOpenId()
+    if (!openid) throw new Error('UNAUTHENTICATED')
+    const poiId = typeof event.poiId === 'string' ? event.poiId.trim() : ''
+    if (!poiId) throw new RecommendationRequestError()
+    const action = event.action === 'dismiss' ? 'dismiss' : event.action === 'pick' ? 'pick' : undefined
+    if (!action) throw new RecommendationRequestError()
+    const scene = typeof event.scene === 'string' && event.scene.trim() ? event.scene.trim().slice(0, 32) : undefined
+    const currentMs = now()
+    const createdAt = new Date(currentMs).toISOString()
+
+    await deps.database.runTransaction(async transaction => {
+      await ensureAccountWritable(transaction, openid, createdAt)
+      await transaction.collection('recommendation_events').doc(eventDocId(openid, action, poiId)).set({
+        _openid: openid,
+        poiId,
+        action,
+        ...(scene ? { scene } : {}),
+        createdAt,
+        ...(action === 'dismiss' ? { expiresAt: new Date(currentMs + DISMISS_TTL_MS).toISOString() } : {}),
+      })
+    })
+    return action === 'dismiss' ? { dismissed: poiId } : { picked: poiId }
+  }
+}
+
 interface CloudBaseSdk {
   SYMBOL_CURRENT_ENV: unknown
+  getCloudbaseContext?(context: unknown): { OPENID?: string }
   init(options: { env: unknown }): {
-    database(): CloudBaseCacheDatabase & CloudBaseRouteRateLimitDatabase & PublicPlacesDatabase
+    database(): RecommendCloudBaseDatabase
   }
 }
 
 export function main(
-  event: RecommendationRequest,
-  _context: unknown,
+  event: RecommendEvent,
+  context: unknown,
   injected?: unknown,
 ) {
   const sdk = selectCloudBaseSdk<CloudBaseSdk>(injected)
-  validate(event)
+  const feedbackAction = typeof event === 'object' && event !== null && 'action' in event
+    ? (event as { action?: unknown }).action
+    : undefined
+
+  if (feedbackAction === 'dismiss' || feedbackAction === 'pick') {
+    const app = sdk.init({ env: sdk.SYMBOL_CURRENT_ENV })
+    const database = app.database()
+    return createRecommendFeedbackHandler({
+      getOpenId: () => wxContextFromEnv().OPENID ?? sdk.getCloudbaseContext?.(context)?.OPENID,
+      database,
+    })(event as RecommendFeedbackEvent)
+  }
+
+  validate(event as RecommendationRequest)
   const app = sdk.init({ env: sdk.SYMBOL_CURRENT_ENV })
   const database = app.database()
+  const publicPlaces = createCloudBasePublicPlaceStore(database)
   const searchService = createPlaceSearchService({
     client: createAmapClient(),
     cache: createCloudBaseSearchCache(database),
-    places: createCloudBasePublicPlaceStore(database),
+    places: publicPlaces,
   })
+  const favoritesRepo = createCloudBaseFavoritesRepository(database)
+  const openid = wxContextFromEnv().OPENID ?? sdk.getCloudbaseContext?.(context)?.OPENID
+
   return createRecommendHandler({
     searchClient: { search: query => searchService.searchPlaces(query) },
-    // 骑行仍走逐条路径规划（含限流）；步行/驾车由 distanceClient 批量计算。
     routeClient: createLazyRouteTimesClient(() => createAmapRoutesClient({
       limiter: createCloudBaseRouteRateLimiter(database),
     })),
     distanceClient: createAmapDistanceClient(),
-  })(event)
+    ...(openid ? {
+      userContext: {
+        async loadPersonalContext() {
+          const [favResult, eventsResult] = await Promise.all([
+            favoritesRepo.listDetailed
+              ? favoritesRepo.listDetailed(openid)
+              : favoritesRepo.list(openid).then(res => ({
+                entries: res.items.map(place => ({ place, meta: { status: 'want' as const } })),
+                unresolved: res.unresolved,
+              })),
+            database.collection('recommendation_events')
+              .where({ _openid: openid, action: 'dismiss' })
+              .limit(100)
+              .get()
+              .catch(() => ({ data: [] as Array<Record<string, unknown>> })),
+          ])
+          const nowMs = Date.now()
+          const dismissedPoiIds = new Set<string>()
+          for (const row of eventsResult.data) {
+            const poiId = typeof row.poiId === 'string' ? row.poiId : ''
+            const expiresAt = typeof row.expiresAt === 'string' ? Date.parse(row.expiresAt) : NaN
+            if (poiId && (!Number.isFinite(expiresAt) || expiresAt > nowMs)) {
+              dismissedPoiIds.add(poiId)
+            }
+          }
+          return { favorites: favResult.entries, dismissedPoiIds }
+        },
+      },
+    } : {}),
+    enrichLookup: {
+      async findCachedEnrichment(poiIds) {
+        const result = new Map<string, PlaceEnrichment>()
+        const resolved = await Promise.all(poiIds.map(poiId =>
+          publicPlaces.findPublicByPoiId(poiId).catch(() => undefined)))
+        for (const raw of resolved) {
+          const place = normalizedPublicPlace(raw)
+          if (place?.enrichment) result.set(place.poiId, place.enrichment)
+        }
+        return result
+      },
+    },
+  })(event as RecommendationRequest)
 }

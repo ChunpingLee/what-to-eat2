@@ -470,6 +470,40 @@ describe('place search cloud function', () => {
     }))
   })
 
+  it('preserves existing enrichment and fusion metadata when upserting fresh Amap search results', async () => {
+    const documents = new Map<string, Record<string, unknown>>()
+    const store = createCloudBasePublicPlaceStore(publicPlacesDatabase(documents) as never)
+    const enrichment = {
+      signatureDishes: ['鲜切吊龙'],
+      flavorTags: ['清淡'],
+      sceneTags: ['聚餐'],
+      oneLiner: '现切鲜牛肉',
+      enrichedAt: '2026-12-01T00:00:00.000Z',
+    }
+    documents.set(publicPlaceDocumentId('p-keep'), {
+      poiId: 'p-keep',
+      name: '牛腩店',
+      location: query.center,
+      openingHours: '11:00-22:00',
+      tencentPoiId: 'tx-99',
+      fusedAt: '2026-12-01T00:00:00.000Z',
+      enrichment,
+      sourceUpdatedAt: '2026-12-01T00:00:00.000Z',
+    })
+
+    await store.upsertMany([{ poiId: 'p-keep', name: '牛腩店', location: query.center, address: '新地址 1 号' }], '2026-12-04T00:00:00.000Z')
+
+    expect(documents.get(publicPlaceDocumentId('p-keep'))).toMatchObject({
+      poiId: 'p-keep',
+      address: '新地址 1 号',
+      openingHours: '11:00-22:00',
+      tencentPoiId: 'tx-99',
+      fusedAt: '2026-12-01T00:00:00.000Z',
+      enrichment,
+      sourceUpdatedAt: '2026-12-04T00:00:00.000Z',
+    })
+  })
+
   it('provides a deployable CloudBase entrypoint', () => {
     const packageRoot = resolve(process.cwd(), 'cloudfunctions/place-search')
     const manifest = JSON.parse(readFileSync(resolve(packageRoot, 'package.json'), 'utf8')) as { main: string }

@@ -201,6 +201,60 @@
   word-break: break-all;
 }
 
+/* ---------- 公共富化特征 ---------- */
+.enrich-card {
+  margin-top: 24rpx;
+}
+
+.enrich-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.enrich-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: var(--title);
+}
+
+.enrich-source {
+  font-size: 20rpx;
+  color: var(--sub2);
+}
+
+.enrich-liner {
+  margin-top: 12rpx;
+  font-size: 26rpx;
+  color: var(--title);
+  line-height: 1.5;
+}
+
+.enrich-chips {
+  margin-top: 14rpx;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.enrich-dish {
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  background: var(--tag-bg);
+  color: var(--tag-text);
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
+.enrich-tag {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: var(--tag-soft);
+  color: var(--sub);
+  font-size: 22rpx;
+}
+
 /* ---------- 个人美食笔记 ---------- */
 .notes-card {
   margin-top: 28rpx;

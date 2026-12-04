@@ -32,6 +32,13 @@ describe('private place sharing', () => {
       poiId: 'p1', name: '示例餐厅', address: '人民路 1 号',
       location: { latitude: 31.23, longitude: 121.47 }, categories: ['餐饮'],
       openingHours: '10:00-22:00', phone: '021-12345678',
+      enrichment: {
+        signatureDishes: ['招牌红烧肉'],
+        flavorTags: ['浓油赤酱'],
+        sceneTags: ['聚餐'],
+        oneLiner: '经典本帮菜',
+        enrichedAt: '2026-12-01T00:00:00.000Z',
+      },
     }
     const repo = {
       findPublicByPoiId: vi.fn().mockResolvedValue({

@@ -1,79 +1,93 @@
 <view class="page">
   <view class="header">
-    <view class="headline">帮你挑</view>
-    <view class="subtitle">附近推荐：按真实距离、路线时间与门店信息，挑出现在更合适的一家。</view>
-  </view>
-
-  <view class="filter-bar" bindtap="onToggleFilters">
-    <view class="filter-bar-icon">🎯</view>
-    <view class="filter-summary">{{filterSummary}}</view>
-    <view class="filter-toggle">{{filtersOpen ? '收起 ▴' : '筛选 ▾'}}</view>
-  </view>
-
-  <block wx:if="{{filtersOpen}}">
-    <view class="card q-card">
-      <view class="card-label">今天想吃什么</view>
-      <view class="chips">
-        <button class="chip {{preferenceMode === 'any' ? 'active' : ''}}" bindtap="onAnyCategory">不限</button>
-        <button wx:for="{{categoryOptions}}" wx:key="value" class="chip {{item.selected ? 'active' : ''}}" data-category="{{item.value}}" bindtap="onCategory">{{item.label}}</button>
-      </view>
-      <view class="kw-row">
-        <input class="input kw-input" placeholder="或输入关键词，如：潮汕牛肉火锅" bindfocus="onKeywordFocus" bindinput="onKeywordInput" />
-        <button class="dice {{preferenceMode === 'random' ? 'active' : ''}}" bindtap="onRandom">🎲 随便</button>
+    <view class="header-row">
+      <view class="headline">帮你挑</view>
+      <view class="loc-pill">
+        <button class="loc-btn" disabled="{{status === 'loading'}}" bindtap="onRecommend">📍 {{locationSource === 'manual' ? '已选地点' : '当前位置'}}</button>
+        <view class="loc-sep"></view>
+        <button class="loc-switch" disabled="{{status === 'loading'}}" bindtap="onManualLocation">换地点</button>
       </view>
     </view>
+    <view class="subtitle">附近推荐 · 10 秒帮你拍板，每条都有透明推荐理由。</view>
+  </view>
 
-    <view class="card filter-card">
-      <view class="filter-grid">
-        <view class="filter-cell">
-          <view class="card-label">预算下限</view>
-          <input class="input mini-input" type="number" placeholder="¥ 最低" bindinput="onBudgetMinInput" />
-        </view>
-        <view class="filter-divider">—</view>
-        <view class="filter-cell">
-          <view class="card-label">预算上限</view>
-          <input class="input mini-input" type="number" placeholder="¥ 最高" bindinput="onBudgetMaxInput" />
-        </view>
-        <view class="filter-cell">
-          <view class="card-label">最长路程</view>
-          <input class="input mini-input" type="number" placeholder="如 30" bindinput="onMaxMinutesInput" />
-        </view>
-      </view>
-
-      <view class="card-label">搜索范围</view>
-      <view class="chips">
-        <button wx:for="{{radiusOptions}}" wx:key="value" class="chip {{item.selected ? 'active' : ''}}" data-radius="{{item.value}}" bindtap="onRadius">{{item.label}}</button>
-      </view>
-
-      <view class="card-label">出行方式</view>
-      <view class="chips">
-        <button wx:for="{{travelOptions}}" wx:key="value" class="chip {{item.selected ? 'active' : ''}}" data-mode="{{item.value}}" bindtap="onTravelMode">{{item.label}}</button>
-      </view>
+  <scroll-view class="scene-scroll" scroll-x enable-flex>
+    <view class="scene-row">
+      <button wx:for="{{sceneOptions}}" wx:key="id" class="scene-pill {{item.selected ? 'active' : ''}} {{item.suggested ? 'suggested' : ''}}" data-scene="{{item.id}}" bindtap="onScene">
+        <text>{{item.emoji}} {{item.label}}</text>
+      </button>
     </view>
-  </block>
+  </scroll-view>
 
-  <button class="btn-primary cta" loading="{{status === 'loading'}}" disabled="{{status === 'loading'}}" bindtap="onRecommend">📍 用当前位置推荐</button>
-  <button class="btn-ghost cta-ghost" disabled="{{status === 'loading'}}" bindtap="onManualLocation">手动选择地点</button>
+  <view class="quick-bar">
+    <button class="quick-pill" bindtap="onCycleRadius">
+      <text>{{radiusQuickLabel}}</text>
+      <text class="quick-arrow">▾</text>
+    </button>
+    <button class="quick-pill" bindtap="onCycleTravelMode">
+      <text>{{travelQuickLabel}}</text>
+      <text class="quick-arrow">▾</text>
+    </button>
+    <button class="quick-pill {{budgetActive ? 'active' : ''}}" bindtap="onCycleBudgetPreset">
+      <text>{{budgetQuickLabel}}</text>
+      <text class="quick-arrow">▾</text>
+    </button>
+    <button class="quick-pill quick-more" bindtap="onToggleFilters">
+      <text>筛选</text>
+      <text wx:if="{{activeFilterCount > 0}}" class="quick-badge">{{activeFilterCount}}</text>
+    </button>
+  </view>
+
+  <view wx:if="{{status === 'ready' && items.length > 0}}" class="decide-bar">
+    <button class="decide-btn" bindtap="onPickRandom">
+      <text class="decide-icon">🎲</text>
+      <text>替我拍板</text>
+    </button>
+    <button class="decide-ghost" bindtap="onNextBatch">
+      <text class="decide-refresh-icon">↻</text>
+      <text>换一批</text>
+    </button>
+  </view>
+
+  <view wx:if="{{pickedItem}}" class="card picked-card">
+    <view class="picked-badge">✨ 就决定吃这家了</view>
+    <view class="picked-name">{{pickedItem.place.name}}</view>
+    <view class="picked-meta">{{pickedItem.metaText}}<text wx:if="{{pickedItem.costText}}"> · {{pickedItem.costText}}</text></view>
+    <view wx:if="{{pickedItem.oneLiner}}" class="picked-liner">{{pickedItem.oneLiner}}</view>
+    <view wx:if="{{pickedItem.signatureDishes.length}}" class="enrich-chips">
+      <text wx:for="{{pickedItem.signatureDishes}}" wx:for-item="dish" wx:key="*this" class="dish-chip">{{dish}}</text>
+    </view>
+    <view class="picked-actions">
+      <button class="btn-primary picked-go" data-latitude="{{pickedItem.place.location.latitude}}" data-longitude="{{pickedItem.place.location.longitude}}" data-name="{{pickedItem.place.name}}" data-address="{{pickedItem.place.address || ''}}" bindtap="onOpenLocation">立刻出发</button>
+      <button class="btn-ghost picked-reroll" bindtap="onPickRandom">再抽一家</button>
+    </view>
+  </view>
 
   <view wx:if="{{status === 'loading'}}" class="loading-row">
     <view class="loading-dot"></view>
     <text>正在按当前条件挑选…</text>
   </view>
-  <view wx:if="{{status === 'locationRequired'}}" class="notice">无法使用当前位置，可手动选择本次查询地点。</view>
+  <view wx:if="{{status === 'locationRequired'}}" class="notice notice-location">
+    <text>无法使用当前位置，可手动选择本次查询地点。</text>
+    <button class="notice-action" disabled="{{status === 'loading'}}" bindtap="onManualLocation">手动选择地点</button>
+  </view>
   <view wx:if="{{status === 'error'}}" class="error">{{errorMessage}}</view>
   <view wx:if="{{errorMessage && status !== 'error'}}" class="error">{{errorMessage}}</view>
   <view wx:if="{{stale}}" class="notice">正在使用稍早更新的门店数据（{{sourceUpdatedAt}}）。</view>
   <view wx:if="{{status === 'empty'}}" class="empty">
     <view class="empty-emoji">🍽️</view>
-    <view class="empty-title">没有符合条件的餐厅</view>
-    <view class="empty-sub">放宽最长时间或扩大范围后再试一次。</view>
+    <view class="empty-title">{{scene === 'from_favorites' ? '附近还没有想吃收藏' : '没有符合条件的餐厅'}}</view>
+    <view class="empty-sub">{{scene === 'from_favorites' ? '可先去搜店或导入想吃餐厅，或点击上方切换其他场景。' : '放宽最长时间、换个场景或扩大范围后再试一次。'}}</view>
   </view>
 
   <block wx:for="{{items}}" wx:key="poiId">
     <view wx:if="{{index === 0}}" class="top1">
       <view class="top1-head">
         <view class="top1-rank">TOP 1 · 现在就去</view>
-        <view wx:if="{{item.costText}}" class="top1-cost">{{item.costText}}</view>
+        <view class="top1-head-right">
+          <view wx:if="{{item.costText}}" class="top1-cost">{{item.costText}}</view>
+          <button class="top1-dismiss" data-poi-id="{{item.place.poiId}}" bindtap="onDismissItem">不想吃</button>
+        </view>
       </view>
       <view class="top1-body">
         <view class="top1-score">
@@ -87,6 +101,13 @@
         </view>
         <image wx:if="{{item.place.photos.length}}" class="top1-photo" src="{{item.place.photos[0]}}" mode="aspectFill" lazy-load />
         <view wx:else class="top1-photo top1-photo-empty">🍽️</view>
+      </view>
+
+      <view wx:if="{{item.oneLiner || item.signatureDishes.length}}" class="top1-enrich">
+        <view wx:if="{{item.oneLiner}}" class="top1-liner">{{item.oneLiner}}</view>
+        <view wx:if="{{item.signatureDishes.length}}" class="top1-dishes">
+          <text wx:for="{{item.signatureDishes}}" wx:for-item="dish" wx:key="*this" class="top1-dish-chip">{{dish}}</text>
+        </view>
       </view>
 
       <view wx:if="{{item.walkText || item.driveText}}" class="top1-travel">
@@ -145,6 +166,14 @@
           <view class="r-score-unit">匹配</view>
         </view>
       </view>
+      <view wx:if="{{item.oneLiner}}" class="r-liner">{{item.oneLiner}}</view>
+      <view wx:if="{{item.signatureDishes.length || item.enrichTags.length}}" class="enrich-chips">
+        <text wx:for="{{item.signatureDishes}}" wx:for-item="dish" wx:key="*this" class="dish-chip">{{dish}}</text>
+        <text wx:for="{{item.enrichTags}}" wx:for-item="tag" wx:key="*this" class="enrich-tag">{{tag}}</text>
+      </view>
+      <view wx:if="{{item.reasons.length}}" class="r-reasons">
+        <text wx:for="{{item.reasons}}" wx:for-item="reason" wx:key="*this" class="r-reason-chip">{{reason}}</text>
+      </view>
       <view wx:if="{{item.walkText || item.driveText}}" class="r-travel">
         <text wx:if="{{item.walkText}}" class="travel-chip">{{item.walkText}}</text>
         <text wx:if="{{item.driveText}}" class="travel-chip">{{item.driveText}}</text>
@@ -153,6 +182,7 @@
       <view class="r-actions">
         <button class="r-fav {{item.added ? 'done' : ''}}" disabled="{{item.added || savingPoiId === item.place.poiId}}" loading="{{savingPoiId === item.place.poiId}}" data-poi-id="{{item.place.poiId}}" bindtap="onAddFavorite">{{item.added ? '✓ 已收藏' : '加入想吃'}}</button>
         <button class="r-nav" data-latitude="{{item.place.location.latitude}}" data-longitude="{{item.place.location.longitude}}" data-name="{{item.place.name}}" data-address="{{item.place.address || ''}}" bindtap="onOpenLocation">导航</button>
+        <button class="r-dismiss" data-poi-id="{{item.place.poiId}}" bindtap="onDismissItem">不想吃</button>
       </view>
     </view>
   </block>
@@ -166,5 +196,65 @@
     <view wx:elif="{{hasMore}}" class="load-more-hint">上滑加载更多</view>
     <view wx:elif="{{widenRadiusMeters > 0}}" class="load-more-widen" bindtap="onWidenRadius">{{radiusMeters / 1000}} 公里内符合的餐厅只有 {{items.length}} 家，扩大到 {{widenRadiusMeters / 1000}} 公里试试</view>
     <view wx:else class="load-more-done">没有更多了</view>
+  </view>
+
+  <view wx:if="{{filtersOpen}}" class="drawer-mask" catchtap="onCloseFilters">
+    <view class="drawer-sheet" catchtap="onStopPropagation">
+      <view class="drawer-head">
+        <view class="drawer-title">更多筛选</view>
+        <view class="drawer-head-actions">
+          <button class="drawer-reset" bindtap="onResetFilters">重置</button>
+          <button class="drawer-close" bindtap="onCloseFilters">✕</button>
+        </view>
+      </view>
+
+      <scroll-view class="drawer-body" scroll-y>
+        <view class="drawer-section">
+          <view class="card-label">今天想吃什么</view>
+          <view class="chips">
+            <button class="chip {{preferenceMode === 'any' ? 'active' : ''}}" bindtap="onAnyCategory">不限</button>
+            <button wx:for="{{categoryOptions}}" wx:key="value" class="chip {{item.selected ? 'active' : ''}}" data-category="{{item.value}}" bindtap="onCategory">{{item.label}}</button>
+          </view>
+          <view class="kw-row">
+            <input class="input kw-input" placeholder="{{keywords ? '已设：' + keywords : '或输入关键词，如：潮汕牛肉火锅'}}" bindfocus="onKeywordFocus" bindinput="onKeywordInput" bindblur="onFilterInputCommit" bindconfirm="onFilterInputCommit" />
+            <button class="dice {{preferenceMode === 'random' ? 'active' : ''}}" bindtap="onRandom">🎲 随便</button>
+          </view>
+        </view>
+
+        <view class="drawer-section">
+          <view class="filter-grid">
+            <view class="filter-cell">
+              <view class="card-label">预算下限</view>
+              <input class="input mini-input" type="number" placeholder="{{budgetMin ? '¥ ' + budgetMin : '¥ 最低'}}" bindinput="onBudgetMinInput" bindblur="onFilterInputCommit" bindconfirm="onFilterInputCommit" />
+            </view>
+            <view class="filter-divider">—</view>
+            <view class="filter-cell">
+              <view class="card-label">预算上限</view>
+              <input class="input mini-input" type="number" placeholder="{{budgetMax ? '¥ ' + budgetMax : '¥ 最高'}}" bindinput="onBudgetMaxInput" bindblur="onFilterInputCommit" bindconfirm="onFilterInputCommit" />
+            </view>
+            <view class="filter-cell">
+              <view class="card-label">最长路程</view>
+              <input class="input mini-input" type="number" placeholder="{{maxMinutes ? maxMinutes + ' 分钟' : '如 30'}}" bindinput="onMaxMinutesInput" bindblur="onFilterInputCommit" bindconfirm="onFilterInputCommit" />
+            </view>
+          </view>
+        </view>
+
+        <view class="drawer-section">
+          <view class="card-label">搜索范围</view>
+          <view class="chips">
+            <button wx:for="{{radiusOptions}}" wx:key="value" class="chip {{item.selected ? 'active' : ''}}" data-radius="{{item.value}}" bindtap="onRadius">{{item.label}}</button>
+          </view>
+
+          <view class="card-label">出行方式</view>
+          <view class="chips">
+            <button wx:for="{{travelOptions}}" wx:key="value" class="chip {{item.selected ? 'active' : ''}}" data-mode="{{item.value}}" bindtap="onTravelMode">{{item.label}}</button>
+          </view>
+        </view>
+      </scroll-view>
+
+      <view class="drawer-foot">
+        <button class="btn-primary drawer-cta" bindtap="onCloseFilters">{{drawerCtaText}}</button>
+      </view>
+    </view>
   </view>
 </view>

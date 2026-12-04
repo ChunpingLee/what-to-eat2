@@ -3,6 +3,7 @@ import { validateSharePoiId } from '../../src/domain/share'
 import { selectCloudBaseSdk } from '../shared/cloudbase-sdk'
 import {
   createCloudBasePublicPlaceStore,
+  normalizedPlaceEnrichment,
   type PublicPlacesDatabase,
 } from '../shared/public-places'
 
@@ -66,6 +67,7 @@ function publicPlace(value: unknown): Place | undefined {
   const businessStatus = optionalText(record, 'businessStatus')
   const openingHours = optionalText(record, 'openingHours')
   const phone = optionalText(record, 'phone')
+  const enrichment = normalizedPlaceEnrichment(record.enrichment)
   return {
     ...projected,
     ...(address ? { address } : {}),
@@ -78,6 +80,7 @@ function publicPlace(value: unknown): Place | undefined {
     ...(businessStatus ? { businessStatus } : {}),
     ...(openingHours ? { openingHours } : {}),
     ...(phone ? { phone } : {}),
+    ...(enrichment ? { enrichment } : {}),
   }
 }
 

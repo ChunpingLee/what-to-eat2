@@ -8,6 +8,7 @@ import type {
 import type { FavoriteBatchResult } from '../../services/cloud'
 import {
   addFavoriteBatch,
+  enrichPublicPlaces,
   fusePublicPlace,
   getFavoriteMeta,
   removeFavorite,
@@ -37,6 +38,7 @@ export function createPlaceDetailController(api: {
   updateFavorite?(poiId: string, patch: FavoriteUpdatePatch): Promise<FavoriteMeta>
   removeFavorite?(poiId: string): Promise<{ removed: string }>
   fusePublicPlace?(poiId: string): Promise<Place | undefined>
+  enrichPublicPlaces?(poiIds: string[]): Promise<Place[]>
 }) {
   let loadedPlace: Place | undefined
   return {
@@ -65,6 +67,15 @@ export function createPlaceDetailController(api: {
       const fused = await api.fusePublicPlace(loadedPlace.poiId)
       if (fused) loadedPlace = fused
       return fused
+    },
+    async enrichPlace() {
+      if (!loadedPlace || loadedPlace.enrichment || !api.enrichPublicPlaces) return undefined
+      const [enriched] = await api.enrichPublicPlaces([loadedPlace.poiId])
+      if (enriched?.enrichment) {
+        loadedPlace = { ...loadedPlace, enrichment: enriched.enrichment }
+        return loadedPlace
+      }
+      return undefined
     },
   }
 }
@@ -132,6 +143,7 @@ const controller = createPlaceDetailController({
   updateFavorite,
   removeFavorite,
   fusePublicPlace,
+  enrichPublicPlaces,
 })
 
 function visibleError(error: unknown) {
@@ -184,6 +196,11 @@ if (typeof Page === 'function') {
             this.setData({ place: fused, categoriesText: fused.categories?.join('、') || '' })
           }
         }).catch(() => undefined)
+        if (!place.enrichment) {
+          void controller.enrichPlace().then(enriched => {
+            if (enriched) this.setData({ place: enriched })
+          }).catch(() => undefined)
+        }
       }).catch(error => this.setData({ status: 'error', errorMessage: visibleError(error) }))
     },
 

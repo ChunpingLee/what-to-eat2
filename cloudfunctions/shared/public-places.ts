@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { Place } from '../../src/domain/favorites'
+import type { Place, PlaceEnrichment } from '../../src/domain/favorites'
 
 export interface PublicPlaceDocument extends Place { sourceUpdatedAt: string }
 
@@ -48,6 +48,45 @@ function textArray(value: unknown) {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : undefined
 }
 
+function cleanLimitedTags(value: unknown, maxItems: number, maxLength: number): string[] {
+  if (!Array.isArray(value)) return []
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const item of value) {
+    if (typeof item !== 'string') continue
+    const trimmed = item.replace(/\s+/g, ' ').trim().slice(0, maxLength)
+    if (!trimmed || seen.has(trimmed)) continue
+    seen.add(trimmed)
+    result.push(trimmed)
+    if (result.length >= maxItems) break
+  }
+  return result
+}
+
+export function normalizedPlaceEnrichment(value: unknown): PlaceEnrichment | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const record = value as Record<string, unknown>
+  const enrichedAt = text(record.enrichedAt)
+  if (!enrichedAt) return undefined
+  const signatureDishes = cleanLimitedTags(record.signatureDishes, 5, 24)
+  const flavorTags = cleanLimitedTags(record.flavorTags, 4, 16)
+  const sceneTags = cleanLimitedTags(record.sceneTags, 4, 16)
+  const rawOneLiner = text(record.oneLiner)
+  const oneLiner = rawOneLiner ? rawOneLiner.slice(0, 36) : undefined
+  const sourceNote = text(record.sourceNote)
+  if (!signatureDishes.length && !flavorTags.length && !sceneTags.length && !oneLiner) {
+    return undefined
+  }
+  return {
+    signatureDishes,
+    flavorTags,
+    sceneTags,
+    ...(oneLiner ? { oneLiner } : {}),
+    enrichedAt,
+    ...(sourceNote ? { sourceNote } : {}),
+  }
+}
+
 export function normalizedPublicPlace(value: unknown): Place | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
   const record = value as Record<string, unknown>
@@ -71,6 +110,7 @@ export function normalizedPublicPlace(value: unknown): Place | undefined {
   const phone = text(record.phone)
   const tencentPoiId = text(record.tencentPoiId)
   const fusedAt = text(record.fusedAt)
+  const enrichment = normalizedPlaceEnrichment(record.enrichment)
   return {
     poiId, name, location: { latitude, longitude },
     ...(address ? { address } : {}),
@@ -85,14 +125,16 @@ export function normalizedPublicPlace(value: unknown): Place | undefined {
     ...(phone ? { phone } : {}),
     ...(tencentPoiId ? { tencentPoiId } : {}),
     ...(fusedAt ? { fusedAt } : {}),
+    ...(enrichment ? { enrichment } : {}),
   }
 }
 
-/** 仅补全 base 缺失的公开字段，同时记录融合时间戳与关联 ID。 */
+/** 仅补全 base 缺失的公开字段，同时记录融合时间戳、富化结果与关联 ID。 */
 export function mergePublicPlace(base: Place, patch: Partial<Place>): Place {
   const mergedPhotos = base.photos && base.photos.length > 0 ? base.photos : patch.photos
   const mergedCategories = base.categories && base.categories.length > 0 ? base.categories : patch.categories
   const mergedTags = base.tags && base.tags.length > 0 ? base.tags : patch.tags
+  const enrichment = patch.enrichment ?? base.enrichment
   return {
     ...base,
     ...(!base.address && patch.address ? { address: patch.address } : {}),
@@ -107,6 +149,7 @@ export function mergePublicPlace(base: Place, patch: Partial<Place>): Place {
     ...(!base.phone && patch.phone ? { phone: patch.phone } : {}),
     ...(patch.tencentPoiId ?? base.tencentPoiId ? { tencentPoiId: patch.tencentPoiId ?? base.tencentPoiId } : {}),
     ...(patch.fusedAt ?? base.fusedAt ? { fusedAt: patch.fusedAt ?? base.fusedAt } : {}),
+    ...(enrichment ? { enrichment } : {}),
   }
 }
 
@@ -125,7 +168,21 @@ export function createCloudBasePublicPlaceStore(database: PublicPlacesDatabase):
       const results = await Promise.allSettled(items.map(async item => {
         const place = normalizedPublicPlace(item)
         if (!place) throw new Error('INVALID_PUBLIC_PLACE')
-        await places.doc(publicPlaceDocumentId(place.poiId)).set({ ...place, sourceUpdatedAt })
+        const docRef = places.doc(publicPlaceDocumentId(place.poiId))
+        let existing: Place | undefined
+        try {
+          existing = publicPlaceFromDocumentData((await docRef.get()).data)
+        } catch {
+          // Best-effort read so mock or transient read failures never block upsert.
+        }
+        const merged = existing ? mergePublicPlace(place, {
+          ...(existing.openingHours ? { openingHours: existing.openingHours } : {}),
+          ...(existing.phone ? { phone: existing.phone } : {}),
+          ...(existing.tencentPoiId ? { tencentPoiId: existing.tencentPoiId } : {}),
+          ...(existing.fusedAt ? { fusedAt: existing.fusedAt } : {}),
+          ...(existing.enrichment ? { enrichment: existing.enrichment } : {}),
+        }) : place
+        await docRef.set({ ...merged, sourceUpdatedAt })
       }))
       const failedCount = results.filter(result => result.status === 'rejected').length
       if (failedCount) throw new PublicPlacePersistenceError(failedCount)

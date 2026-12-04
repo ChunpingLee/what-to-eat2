@@ -49,6 +49,21 @@
       </view>
     </view>
 
+    <view wx:if="{{place.enrichment}}" class="card enrich-card">
+      <view class="enrich-head">
+        <view class="enrich-title">门店亮点与推荐菜</view>
+        <view wx:if="{{place.enrichment.sourceNote}}" class="enrich-source">{{place.enrichment.sourceNote}}</view>
+      </view>
+      <view wx:if="{{place.enrichment.oneLiner}}" class="enrich-liner">{{place.enrichment.oneLiner}}</view>
+      <view wx:if="{{place.enrichment.signatureDishes.length}}" class="enrich-chips">
+        <text wx:for="{{place.enrichment.signatureDishes}}" wx:key="*this" class="enrich-dish">{{item}}</text>
+      </view>
+      <view wx:if="{{place.enrichment.flavorTags.length || place.enrichment.sceneTags.length}}" class="enrich-chips">
+        <text wx:for="{{place.enrichment.flavorTags}}" wx:key="*this" class="enrich-tag">{{item}}</text>
+        <text wx:for="{{place.enrichment.sceneTags}}" wx:key="*this" class="enrich-tag">{{item}}</text>
+      </view>
+    </view>
+
     <view class="actions">
       <button class="btn-primary" bindtap="onOpenLocation">🗺 打开地图导航</button>
       <button class="btn-ghost" loading="{{adding}}" disabled="{{adding || favoriteAdded}}" bindtap="onAddFavorite">

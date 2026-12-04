@@ -1,4 +1,11 @@
-export type RecommendationSignalKey = 'preference' | 'distance' | 'travelTime' | 'rating' | 'budget' | 'completeness'
+export type RecommendationSignalKey =
+  | 'preference'
+  | 'distance'
+  | 'travelTime'
+  | 'rating'
+  | 'budget'
+  | 'completeness'
+  | 'personal'
 
 export interface RecommendationSignal {
   key: RecommendationSignalKey
@@ -11,6 +18,8 @@ const displayNumber = (value: number) => Number.isInteger(value) ? String(value)
 
 export function recommendationReasons(signals: RecommendationSignal[]): string[] {
   return signals.flatMap(signal => {
+    if (signal.key === 'personal' && signal.actual === 'love') return ['你的红榜心头好']
+    if (signal.key === 'personal' && signal.actual === 'want') return ['来自你的想吃清单']
     if (signal.key === 'preference' && signal.rawScore >= 0.8) return [`匹配“${signal.actual}”偏好`]
     if (signal.key === 'distance' && signal.rawScore >= 0.4) return [`直线距离 ${displayNumber(Number(signal.actual))} 米`]
     if (signal.key === 'travelTime' && signal.rawScore >= 0.4) return [`路线约 ${displayNumber(Number(signal.actual))} 分钟`]

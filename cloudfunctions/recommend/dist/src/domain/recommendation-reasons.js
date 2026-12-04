@@ -4,6 +4,10 @@ exports.recommendationReasons = recommendationReasons;
 const displayNumber = (value) => Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
 function recommendationReasons(signals) {
     return signals.flatMap(signal => {
+        if (signal.key === 'personal' && signal.actual === 'love')
+            return ['你的红榜心头好'];
+        if (signal.key === 'personal' && signal.actual === 'want')
+            return ['来自你的想吃清单'];
         if (signal.key === 'preference' && signal.rawScore >= 0.8)
             return [`匹配“${signal.actual}”偏好`];
         if (signal.key === 'distance' && signal.rawScore >= 0.4)

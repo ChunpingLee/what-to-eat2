@@ -50,6 +50,7 @@ function publicPlace(value) {
     const businessStatus = optionalText(record, 'businessStatus');
     const openingHours = optionalText(record, 'openingHours');
     const phone = optionalText(record, 'phone');
+    const enrichment = (0, public_places_1.normalizedPlaceEnrichment)(record.enrichment);
     return {
         ...projected,
         ...(address ? { address } : {}),
@@ -62,6 +63,7 @@ function publicPlace(value) {
         ...(businessStatus ? { businessStatus } : {}),
         ...(openingHours ? { openingHours } : {}),
         ...(phone ? { phone } : {}),
+        ...(enrichment ? { enrichment } : {}),
     };
 }
 function createSharePlaceHandler(deps) {

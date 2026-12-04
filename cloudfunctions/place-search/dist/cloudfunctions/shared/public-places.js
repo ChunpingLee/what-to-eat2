@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.PublicPlacePersistenceError = void 0;
 exports.publicPlaceDocumentId = publicPlaceDocumentId;
+exports.normalizedPlaceEnrichment = normalizedPlaceEnrichment;
 exports.normalizedPublicPlace = normalizedPublicPlace;
 exports.mergePublicPlace = mergePublicPlace;
 exports.publicPlaceFromDocumentData = publicPlaceFromDocumentData;
@@ -29,6 +30,49 @@ function number(value) {
 function textArray(value) {
     return Array.isArray(value) ? value.filter((item) => typeof item === 'string') : undefined;
 }
+function cleanLimitedTags(value, maxItems, maxLength) {
+    if (!Array.isArray(value))
+        return [];
+    const seen = new Set();
+    const result = [];
+    for (const item of value) {
+        if (typeof item !== 'string')
+            continue;
+        const trimmed = item.replace(/\s+/g, ' ').trim().slice(0, maxLength);
+        if (!trimmed || seen.has(trimmed))
+            continue;
+        seen.add(trimmed);
+        result.push(trimmed);
+        if (result.length >= maxItems)
+            break;
+    }
+    return result;
+}
+function normalizedPlaceEnrichment(value) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value))
+        return undefined;
+    const record = value;
+    const enrichedAt = text(record.enrichedAt);
+    if (!enrichedAt)
+        return undefined;
+    const signatureDishes = cleanLimitedTags(record.signatureDishes, 5, 24);
+    const flavorTags = cleanLimitedTags(record.flavorTags, 4, 16);
+    const sceneTags = cleanLimitedTags(record.sceneTags, 4, 16);
+    const rawOneLiner = text(record.oneLiner);
+    const oneLiner = rawOneLiner ? rawOneLiner.slice(0, 36) : undefined;
+    const sourceNote = text(record.sourceNote);
+    if (!signatureDishes.length && !flavorTags.length && !sceneTags.length && !oneLiner) {
+        return undefined;
+    }
+    return {
+        signatureDishes,
+        flavorTags,
+        sceneTags,
+        ...(oneLiner ? { oneLiner } : {}),
+        enrichedAt,
+        ...(sourceNote ? { sourceNote } : {}),
+    };
+}
 function normalizedPublicPlace(value) {
     if (typeof value !== 'object' || value === null || Array.isArray(value))
         return undefined;
@@ -55,6 +99,7 @@ function normalizedPublicPlace(value) {
     const phone = text(record.phone);
     const tencentPoiId = text(record.tencentPoiId);
     const fusedAt = text(record.fusedAt);
+    const enrichment = normalizedPlaceEnrichment(record.enrichment);
     return {
         poiId, name, location: { latitude, longitude },
         ...(address ? { address } : {}),
@@ -69,13 +114,15 @@ function normalizedPublicPlace(value) {
         ...(phone ? { phone } : {}),
         ...(tencentPoiId ? { tencentPoiId } : {}),
         ...(fusedAt ? { fusedAt } : {}),
+        ...(enrichment ? { enrichment } : {}),
     };
 }
-/** 仅补全 base 缺失的公开字段，同时记录融合时间戳与关联 ID。 */
+/** 仅补全 base 缺失的公开字段，同时记录融合时间戳、富化结果与关联 ID。 */
 function mergePublicPlace(base, patch) {
     const mergedPhotos = base.photos && base.photos.length > 0 ? base.photos : patch.photos;
     const mergedCategories = base.categories && base.categories.length > 0 ? base.categories : patch.categories;
     const mergedTags = base.tags && base.tags.length > 0 ? base.tags : patch.tags;
+    const enrichment = patch.enrichment ?? base.enrichment;
     return {
         ...base,
         ...(!base.address && patch.address ? { address: patch.address } : {}),
@@ -90,6 +137,7 @@ function mergePublicPlace(base, patch) {
         ...(!base.phone && patch.phone ? { phone: patch.phone } : {}),
         ...(patch.tencentPoiId ?? base.tencentPoiId ? { tencentPoiId: patch.tencentPoiId ?? base.tencentPoiId } : {}),
         ...(patch.fusedAt ?? base.fusedAt ? { fusedAt: patch.fusedAt ?? base.fusedAt } : {}),
+        ...(enrichment ? { enrichment } : {}),
     };
 }
 function publicPlaceFromDocumentData(data) {
@@ -109,7 +157,22 @@ function createCloudBasePublicPlaceStore(database) {
                 const place = normalizedPublicPlace(item);
                 if (!place)
                     throw new Error('INVALID_PUBLIC_PLACE');
-                await places.doc(publicPlaceDocumentId(place.poiId)).set({ ...place, sourceUpdatedAt });
+                const docRef = places.doc(publicPlaceDocumentId(place.poiId));
+                let existing;
+                try {
+                    existing = publicPlaceFromDocumentData((await docRef.get()).data);
+                }
+                catch {
+                    // Best-effort read so mock or transient read failures never block upsert.
+                }
+                const merged = existing ? mergePublicPlace(place, {
+                    ...(existing.openingHours ? { openingHours: existing.openingHours } : {}),
+                    ...(existing.phone ? { phone: existing.phone } : {}),
+                    ...(existing.tencentPoiId ? { tencentPoiId: existing.tencentPoiId } : {}),
+                    ...(existing.fusedAt ? { fusedAt: existing.fusedAt } : {}),
+                    ...(existing.enrichment ? { enrichment: existing.enrichment } : {}),
+                }) : place;
+                await docRef.set({ ...merged, sourceUpdatedAt });
             }));
             const failedCount = results.filter(result => result.status === 'rejected').length;
             if (failedCount)

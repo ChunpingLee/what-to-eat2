@@ -5,7 +5,7 @@ interface TabBarTapEvent {
 }
 
 interface TabBarComponent {
-  data: { selected: number }
+  data: { selected: number; hidden: boolean }
   setData(data: Partial<TabBarComponent['data']>): void
   onTap(event: TabBarTapEvent): void
 }
@@ -14,6 +14,7 @@ if (typeof Component === 'function') {
   Component<TabBarComponent>({
     data: {
       selected: 0,
+      hidden: false,
     },
     methods: {
       onTap(this: TabBarComponent, event: TabBarTapEvent) {

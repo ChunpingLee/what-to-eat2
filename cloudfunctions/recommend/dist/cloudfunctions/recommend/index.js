@@ -3,15 +3,20 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.RecommendationRequestError = void 0;
 exports.createRecommendHandler = createRecommendHandler;
 exports.createLazyRouteTimesClient = createLazyRouteTimesClient;
+exports.createRecommendFeedbackHandler = createRecommendFeedbackHandler;
 exports.main = main;
+const node_crypto_1 = require("node:crypto");
 const geo_1 = require("../../src/domain/geo");
+const recommend_scenes_1 = require("../../src/domain/recommend-scenes");
 const restaurant_categories_1 = require("../../src/domain/restaurant-categories");
 const recommendation_1 = require("../../src/domain/recommendation");
+const repository_1 = require("../favorites/repository");
 const amap_client_1 = require("../place-search/amap-client");
 const cache_1 = require("../place-search/cache");
 const amap_distance_1 = require("../place-routes/amap-distance");
 const amap_routes_1 = require("../place-routes/amap-routes");
 const rate_limiter_1 = require("../place-routes/rate-limiter");
+const account_state_1 = require("../shared/account-state");
 const cloudbase_sdk_1 = require("../shared/cloudbase-sdk");
 const public_places_1 = require("../shared/public-places");
 class RecommendationRequestError extends Error {
@@ -25,6 +30,7 @@ exports.RecommendationRequestError = RecommendationRequestError;
 const finite = (value) => typeof value === 'number' && Number.isFinite(value);
 const text = (value) => value?.trim() ?? '';
 const normalized = (value) => value.trim().toLocaleLowerCase('zh-CN');
+const DISMISS_TTL_MS = 24 * 60 * 60 * 1_000;
 function validPoint(point) {
     return finite(point?.latitude) && point.latitude >= -90 && point.latitude <= 90
         && finite(point?.longitude) && point.longitude >= -180 && point.longitude <= 180;
@@ -48,7 +54,8 @@ function validPage(page) {
 function validate(request) {
     if (!request || typeof request !== 'object')
         throw new RecommendationRequestError();
-    const hasPreference = Boolean(text(request.category) || text(request.keywords) || request.random);
+    const scene = (0, recommend_scenes_1.findRecommendScene)(request.scene);
+    const hasPreference = Boolean(text(request.category) || text(request.keywords) || request.random || scene);
     if (!hasPreference || !validPoint(request.center)
         || !finite(request.radiusMeters) || request.radiusMeters <= 0 || request.radiusMeters > 50_000
         || !['walking', 'bicycling', 'driving'].includes(request.travelMode)
@@ -59,19 +66,41 @@ function validate(request) {
     }
 }
 function searchable(place) {
-    return [place.name, ...(place.categories ?? []), ...(place.tags ?? [])]
+    return [
+        place.name,
+        ...(place.categories ?? []),
+        ...(place.tags ?? []),
+        ...(place.enrichment?.signatureDishes ?? []),
+        ...(place.enrichment?.flavorTags ?? []),
+        ...(place.enrichment?.sceneTags ?? []),
+    ]
         .map(normalized)
         .filter(Boolean);
 }
-function matchesPreference(place, request) {
+function effectivePreference(request) {
     if (request.random)
+        return { random: true, sceneKeywords: [] };
+    if (text(request.category) || text(request.keywords)) {
+        return { random: false, category: request.category, keywords: request.keywords, sceneKeywords: [] };
+    }
+    const scene = (0, recommend_scenes_1.findRecommendScene)(request.scene);
+    if (!scene || scene.useRestaurantTypecode || scene.fromFavorites) {
+        return { random: true, sceneKeywords: [] };
+    }
+    return { random: false, sceneKeywords: scene.preferenceKeywords };
+}
+function matchesPreference(place, request) {
+    const pref = effectivePreference(request);
+    if (pref.random)
+        return true;
+    if (!pref.category && !pref.keywords)
         return true;
     const values = searchable(place);
     const joined = values.join(' ');
-    const category = normalized(text(request.category));
-    const keywords = text(request.keywords).split(/[\s,，、/]+/).map(normalized).filter(Boolean);
+    const category = normalized(text(pref.category));
+    const keywords = text(pref.keywords).split(/[\s,，、/]+/).map(normalized).filter(Boolean);
     const categoryMatch = category
-        ? (0, restaurant_categories_1.restaurantCategoryAliases)(request.category).some(alias => joined.includes(normalized(alias)))
+        ? (0, restaurant_categories_1.restaurantCategoryAliases)(pref.category).some(alias => joined.includes(normalized(alias)))
         : false;
     const keywordsMatch = keywords.length ? keywords.every(keyword => joined.includes(keyword)) : false;
     return categoryMatch || keywordsMatch;
@@ -99,11 +128,21 @@ function searchFilter(request) {
         return { keywords: '', types: RESTAURANT_TYPECODE };
     if (text(request.keywords))
         return { keywords: text(request.keywords) };
-    const category = (0, restaurant_categories_1.findRestaurantCategory)(request.category);
-    return {
-        keywords: category?.searchKeyword ?? text(request.category),
-        ...(category?.typecode ? { types: category.typecode } : {}),
-    };
+    if (text(request.category)) {
+        const category = (0, restaurant_categories_1.findRestaurantCategory)(request.category);
+        return {
+            keywords: category?.searchKeyword ?? text(request.category),
+            ...(category?.typecode ? { types: category.typecode } : {}),
+        };
+    }
+    const scene = (0, recommend_scenes_1.findRecommendScene)(request.scene);
+    if (scene) {
+        return {
+            keywords: scene.searchKeywords,
+            types: scene.typecodes ?? RESTAURANT_TYPECODE,
+        };
+    }
+    return { keywords: '', types: RESTAURANT_TYPECODE };
 }
 function withRouteTimes(candidates, times, maxMinutes) {
     return candidates.flatMap((candidate, index) => {
@@ -133,68 +172,117 @@ async function fetchChipTimes(client, center, destinations, modes) {
     }
     return times;
 }
+function scoringRequestFor(request) {
+    return request;
+}
 function createRecommendHandler(deps) {
     return async (request) => {
         validate(request);
-        // 翻页请求累积读取第 1..N 页（前页通常命中缓存）：按合并后的候选全局排序，
-        // 第 N 页取 [(N-1)*10, (N-1)*10+20)，避免跳过前页候选池中的第 11-20 名。
         const pageIndex = request.page ?? 1;
         const offset = (pageIndex - 1) * RESULT_PAGE_SIZE;
         // 无 maxMinutes 时 travelMinutes 不参与打分与过滤，窗口收敛到返回页大小即可。
         const routeWindowSize = request.maxMinutes === undefined ? RESULT_PAGE_SIZE : ROUTE_CANDIDATE_WINDOW;
-        const fetchSearchPage = (page) => deps.searchClient.search({
-            ...searchFilter(request),
-            center: request.center,
-            city: '',
-            radiusMeters: request.radiusMeters,
-            ...(page > 1 ? { page } : {}),
-        });
-        const seenPoiIds = new Set();
-        const searched = [];
-        const mergePage = (result) => {
-            for (const place of result.items) {
-                if (seenPoiIds.has(place.poiId))
-                    continue;
-                seenPoiIds.add(place.poiId);
-                searched.push(place);
-            }
+        const personalContext = deps.userContext
+            ? await deps.userContext.loadPersonalContext().catch(() => ({ favorites: [], dismissedPoiIds: new Set() }))
+            : undefined;
+        const favoriteMetaByPoiId = new Map((personalContext?.favorites ?? []).map(entry => [entry.place.poiId, entry.meta]));
+        const dismissedPoiIds = personalContext?.dismissedPoiIds ?? new Set();
+        const excludeAvoid = request.excludeAvoid !== false;
+        const isAllowedCandidate = (place) => {
+            if (dismissedPoiIds.has(place.poiId))
+                return false;
+            const meta = favoriteMetaByPoiId.get(place.poiId);
+            if (excludeAvoid && meta?.verdict === 'avoid')
+                return false;
+            return true;
         };
-        const filterPool = () => searched
-            .map(place => ({ place, distanceMeters: (0, geo_1.distanceMeters)(request.center, place.location) }))
-            .filter(candidate => candidate.distanceMeters <= request.radiusMeters
-            && matchesPreference(candidate.place, request)
-            && matchesBudget(candidate.place, request.budget));
-        const searchResults = [];
-        searchResults.push(...await Promise.all(Array.from({ length: pageIndex }, (_, index) => fetchSearchPage(index + 1))));
-        for (const result of searchResults)
-            mergePage(result);
-        let candidates = filterPool();
-        // 高德相邻页会重复返回、硬过滤会进一步缩减满页搜索结果：候选池盖不住本页窗口时
-        // 继续向后翻搜索页，凑满窗口、源穷尽或达到页数上限为止，保证每次上滑尽量拿满一页。
-        while (searchResults.length < MAX_REQUEST_PAGE
-            && searchResults[searchResults.length - 1].items.length >= SEARCH_PAGE_SIZE
-            && candidates.length < offset + routeWindowSize) {
-            let result;
-            try {
-                result = await fetchSearchPage(searchResults.length + 1);
-            }
-            catch {
-                break; // 补页失败不让整个请求失败：用现有池子返回已排好名的一页。
-            }
-            searchResults.push(result);
-            mergePage(result);
-            candidates = filterPool();
+        const buildCandidate = (place) => {
+            const meta = favoriteMetaByPoiId.get(place.poiId);
+            return {
+                place,
+                distanceMeters: (0, geo_1.distanceMeters)(request.center, place.location),
+                ...(meta ? { personal: { status: meta.status, ...(meta.verdict ? { verdict: meta.verdict } : {}) } } : {}),
+            };
+        };
+        let candidates = [];
+        let latestStale = false;
+        let latestUpdatedAt = new Date().toISOString();
+        let hasMore = false;
+        const scene = (0, recommend_scenes_1.findRecommendScene)(request.scene);
+        if (scene?.fromFavorites && !text(request.category) && !text(request.keywords)) {
+            const allFavorites = (personalContext?.favorites ?? []).map(entry => entry.place);
+            candidates = allFavorites
+                .filter(isAllowedCandidate)
+                .map(buildCandidate)
+                .filter(candidate => candidate.distanceMeters <= request.radiusMeters
+                && matchesBudget(candidate.place, request.budget));
+            hasMore = candidates.length > offset + RESULT_PAGE_SIZE;
         }
-        const latest = searchResults[searchResults.length - 1];
-        const preRanked = (0, recommendation_1.rankRecommendations)(candidates, request).slice(offset, offset + routeWindowSize);
+        else {
+            const fetchSearchPage = (page) => deps.searchClient.search({
+                ...searchFilter(request),
+                center: request.center,
+                city: '',
+                radiusMeters: request.radiusMeters,
+                ...(page > 1 ? { page } : {}),
+            });
+            const seenPoiIds = new Set();
+            const searched = [];
+            const mergePage = (result) => {
+                for (const place of result.items) {
+                    if (seenPoiIds.has(place.poiId))
+                        continue;
+                    seenPoiIds.add(place.poiId);
+                    searched.push(place);
+                }
+            };
+            const filterPool = () => searched
+                .filter(isAllowedCandidate)
+                .map(buildCandidate)
+                .filter(candidate => candidate.distanceMeters <= request.radiusMeters
+                && matchesPreference(candidate.place, request)
+                && matchesBudget(candidate.place, request.budget));
+            const searchResults = [];
+            searchResults.push(...await Promise.all(Array.from({ length: pageIndex }, (_, index) => fetchSearchPage(index + 1))));
+            for (const result of searchResults)
+                mergePage(result);
+            candidates = filterPool();
+            while (searchResults.length < MAX_REQUEST_PAGE
+                && searchResults[searchResults.length - 1].items.length >= SEARCH_PAGE_SIZE
+                && candidates.length < offset + routeWindowSize) {
+                let result;
+                try {
+                    result = await fetchSearchPage(searchResults.length + 1);
+                }
+                catch {
+                    break; // 补页失败不让整个请求失败：用现有池子返回已排好名的一页。
+                }
+                searchResults.push(result);
+                mergePage(result);
+                candidates = filterPool();
+            }
+            const latest = searchResults[searchResults.length - 1];
+            latestStale = latest.stale;
+            latestUpdatedAt = latest.sourceUpdatedAt;
+            hasMore = pageIndex < MAX_REQUEST_PAGE
+                && (candidates.length > offset + RESULT_PAGE_SIZE
+                    || latest.items.length >= SEARCH_PAGE_SIZE);
+        }
+        const scoringReq = scoringRequestFor(request);
+        const preRanked = (0, recommendation_1.rankRecommendations)(candidates, scoringReq).slice(offset, offset + routeWindowSize);
         const routeCandidates = preRanked.map(item => ({
             place: item.place,
             distanceMeters: item.distanceMeters,
+            ...(favoriteMetaByPoiId.get(item.place.poiId) ? {
+                personal: {
+                    status: favoriteMetaByPoiId.get(item.place.poiId).status,
+                    ...(favoriteMetaByPoiId.get(item.place.poiId).verdict
+                        ? { verdict: favoriteMetaByPoiId.get(item.place.poiId).verdict }
+                        : {}),
+                },
+            } : {}),
         }));
         const routeLocations = routeCandidates.map(candidate => candidate.place.location);
-        // 步行/驾车时间统一走距离测量批量接口：一次调用覆盖整个候选窗口（餐厅为 origins、用户为
-        // destination 的方向反转），选定方式的结果直接复用为 chips，另一方式并行预取，共 2 次并行
-        // HTTP。仅骑行仍走逐条路径规划（v4 无批量形态，受 AMAP_ROUTE_QPS 限流），与批量预取并行。
         const chipModes = request.travelMode === 'bicycling'
             ? ['walking', 'driving']
             : ['walking', 'driving'].filter(mode => mode !== request.travelMode);
@@ -207,7 +295,10 @@ function createRecommendHandler(deps) {
             : fetchChipTimes(deps.distanceClient, request.center, routeLocations, chipModes);
         const selectedTimes = await selectedCall;
         const routed = selectedTimes === undefined ? routeCandidates : withRouteTimes(routeCandidates, selectedTimes, request.maxMinutes);
-        const top = (0, recommendation_1.rankRecommendations)(routed, request).slice(0, RESULT_PAGE_SIZE);
+        const top = (0, recommendation_1.rankRecommendations)(routed, scoringReq).slice(0, RESULT_PAGE_SIZE);
+        const enrichByPoiId = deps.enrichLookup && top.length > 0
+            ? await deps.enrichLookup.findCachedEnrichment(top.map(item => item.place.poiId)).catch(() => new Map())
+            : new Map();
         const chipTimes = await chipCall;
         const windowIndexByPoiId = new Map(routeCandidates.map((candidate, index) => [candidate.place.poiId, index]));
         const chipMinutes = (item, mode) => {
@@ -223,21 +314,19 @@ function createRecommendHandler(deps) {
                 ...(walkingMinutes === undefined ? {} : { walkingMinutes }),
                 ...(drivingMinutes === undefined ? {} : { drivingMinutes }),
             };
+            const enrichment = item.place.enrichment ?? enrichByPoiId.get(item.place.poiId);
             return {
                 ...item,
+                place: enrichment ? { ...item.place, enrichment } : item.place,
                 travelTimeUnavailable: item.travelMinutes === undefined,
                 ...displayTimes,
             };
         });
         return {
             items,
-            stale: latest.stale,
-            sourceUpdatedAt: latest.sourceUpdatedAt,
-            // 窗口之后仍有候选、或搜索源未穷尽时才允许继续上滑；页号达到上限后必须收敛，
-            // 否则下一次翻页会被 validPage 直接拒绝，客户端陷入「加载更多失败」重试循环。
-            hasMore: pageIndex < MAX_REQUEST_PAGE
-                && (candidates.length > offset + RESULT_PAGE_SIZE
-                    || latest.items.length >= SEARCH_PAGE_SIZE),
+            stale: latestStale,
+            sourceUpdatedAt: latestUpdatedAt,
+            hasMore,
         };
     };
 }
@@ -248,22 +337,108 @@ function createLazyRouteTimesClient(createClient) {
         },
     };
 }
-function main(event, _context, injected) {
+function eventDocId(openid, action, poiId) {
+    return (0, node_crypto_1.createHash)('sha256').update(`${openid}\0${action}\0${poiId}`).digest('hex');
+}
+function createRecommendFeedbackHandler(deps) {
+    const now = deps.now ?? Date.now;
+    return async (event) => {
+        const openid = deps.getOpenId();
+        if (!openid)
+            throw new Error('UNAUTHENTICATED');
+        const poiId = typeof event.poiId === 'string' ? event.poiId.trim() : '';
+        if (!poiId)
+            throw new RecommendationRequestError();
+        const action = event.action === 'dismiss' ? 'dismiss' : event.action === 'pick' ? 'pick' : undefined;
+        if (!action)
+            throw new RecommendationRequestError();
+        const scene = typeof event.scene === 'string' && event.scene.trim() ? event.scene.trim().slice(0, 32) : undefined;
+        const currentMs = now();
+        const createdAt = new Date(currentMs).toISOString();
+        await deps.database.runTransaction(async (transaction) => {
+            await (0, account_state_1.ensureAccountWritable)(transaction, openid, createdAt);
+            await transaction.collection('recommendation_events').doc(eventDocId(openid, action, poiId)).set({
+                _openid: openid,
+                poiId,
+                action,
+                ...(scene ? { scene } : {}),
+                createdAt,
+                ...(action === 'dismiss' ? { expiresAt: new Date(currentMs + DISMISS_TTL_MS).toISOString() } : {}),
+            });
+        });
+        return action === 'dismiss' ? { dismissed: poiId } : { picked: poiId };
+    };
+}
+function main(event, context, injected) {
     const sdk = (0, cloudbase_sdk_1.selectCloudBaseSdk)(injected);
+    const feedbackAction = typeof event === 'object' && event !== null && 'action' in event
+        ? event.action
+        : undefined;
+    if (feedbackAction === 'dismiss' || feedbackAction === 'pick') {
+        const app = sdk.init({ env: sdk.SYMBOL_CURRENT_ENV });
+        const database = app.database();
+        return createRecommendFeedbackHandler({
+            getOpenId: () => (0, cloudbase_sdk_1.wxContextFromEnv)().OPENID ?? sdk.getCloudbaseContext?.(context)?.OPENID,
+            database,
+        })(event);
+    }
     validate(event);
     const app = sdk.init({ env: sdk.SYMBOL_CURRENT_ENV });
     const database = app.database();
+    const publicPlaces = (0, public_places_1.createCloudBasePublicPlaceStore)(database);
     const searchService = (0, cache_1.createPlaceSearchService)({
         client: (0, amap_client_1.createAmapClient)(),
         cache: (0, cache_1.createCloudBaseSearchCache)(database),
-        places: (0, public_places_1.createCloudBasePublicPlaceStore)(database),
+        places: publicPlaces,
     });
+    const favoritesRepo = (0, repository_1.createCloudBaseFavoritesRepository)(database);
+    const openid = (0, cloudbase_sdk_1.wxContextFromEnv)().OPENID ?? sdk.getCloudbaseContext?.(context)?.OPENID;
     return createRecommendHandler({
         searchClient: { search: query => searchService.searchPlaces(query) },
-        // 骑行仍走逐条路径规划（含限流）；步行/驾车由 distanceClient 批量计算。
         routeClient: createLazyRouteTimesClient(() => (0, amap_routes_1.createAmapRoutesClient)({
             limiter: (0, rate_limiter_1.createCloudBaseRouteRateLimiter)(database),
         })),
         distanceClient: (0, amap_distance_1.createAmapDistanceClient)(),
+        ...(openid ? {
+            userContext: {
+                async loadPersonalContext() {
+                    const [favResult, eventsResult] = await Promise.all([
+                        favoritesRepo.listDetailed
+                            ? favoritesRepo.listDetailed(openid)
+                            : favoritesRepo.list(openid).then(res => ({
+                                entries: res.items.map(place => ({ place, meta: { status: 'want' } })),
+                                unresolved: res.unresolved,
+                            })),
+                        database.collection('recommendation_events')
+                            .where({ _openid: openid, action: 'dismiss' })
+                            .limit(100)
+                            .get()
+                            .catch(() => ({ data: [] })),
+                    ]);
+                    const nowMs = Date.now();
+                    const dismissedPoiIds = new Set();
+                    for (const row of eventsResult.data) {
+                        const poiId = typeof row.poiId === 'string' ? row.poiId : '';
+                        const expiresAt = typeof row.expiresAt === 'string' ? Date.parse(row.expiresAt) : NaN;
+                        if (poiId && (!Number.isFinite(expiresAt) || expiresAt > nowMs)) {
+                            dismissedPoiIds.add(poiId);
+                        }
+                    }
+                    return { favorites: favResult.entries, dismissedPoiIds };
+                },
+            },
+        } : {}),
+        enrichLookup: {
+            async findCachedEnrichment(poiIds) {
+                const result = new Map();
+                const resolved = await Promise.all(poiIds.map(poiId => publicPlaces.findPublicByPoiId(poiId).catch(() => undefined)));
+                for (const raw of resolved) {
+                    const place = (0, public_places_1.normalizedPublicPlace)(raw);
+                    if (place?.enrichment)
+                        result.set(place.poiId, place.enrichment);
+                }
+                return result;
+            },
+        },
     })(event);
 }

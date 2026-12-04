@@ -1,4 +1,4 @@
-<view class="dock">
+<view class="dock" wx:if="{{!hidden}}">
   <view class="dock-inner">
     <view class="tab {{selected === 0 ? 'on' : ''}}" data-index="0" bindtap="onTap">
       <view class="tab-icon">🏠</view>

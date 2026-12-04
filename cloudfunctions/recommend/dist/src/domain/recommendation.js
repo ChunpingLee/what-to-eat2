@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.rankRecommendations = rankRecommendations;
+const recommend_scenes_1 = require("./recommend-scenes");
 const recommendation_reasons_1 = require("./recommendation-reasons");
 const restaurant_categories_1 = require("./restaurant-categories");
 const WEIGHTS = {
@@ -9,6 +10,7 @@ const WEIGHTS = {
     rating: 20,
     budget: 10,
     completeness: 5,
+    personal: 15,
 };
 const clamp = (value) => Math.max(0, Math.min(1, value));
 const normalized = (value) => value.trim().toLocaleLowerCase('zh-CN');
@@ -21,12 +23,27 @@ function preferenceSignal(candidate, request) {
         return undefined;
     const category = optionalNormalized(request.category);
     const keywords = [...new Set(request.keywords?.split(/[\s,，、/]+/).map(normalized).filter(Boolean) ?? [])];
-    if (!category && keywords.length === 0)
-        return undefined;
-    const searchable = [...presentStrings(candidate.place.categories), ...presentStrings(candidate.place.tags), normalized(candidate.place.name)];
+    const searchable = [
+        ...presentStrings(candidate.place.categories),
+        ...presentStrings(candidate.place.tags),
+        ...presentStrings(candidate.place.enrichment?.signatureDishes),
+        ...presentStrings(candidate.place.enrichment?.flavorTags),
+        ...presentStrings(candidate.place.enrichment?.sceneTags),
+        normalized(candidate.place.name),
+    ];
     if (searchable.length === 0)
         return undefined;
     const joined = searchable.join(' ');
+    if (!category && keywords.length === 0) {
+        const scene = (0, recommend_scenes_1.findRecommendScene)(request.scene);
+        if (!scene || scene.preferenceKeywords.length === 0)
+            return undefined;
+        const sceneAliases = scene.preferenceKeywords.map(normalized);
+        const rawScore = Math.max(0, ...sceneAliases.map(alias => searchable.includes(alias) ? 1 : joined.includes(alias) ? 0.85 : 0));
+        if (rawScore <= 0)
+            return undefined;
+        return { key: 'preference', rawScore, weight: WEIGHTS.preference, actual: scene.label };
+    }
     const categoryDefinition = (0, restaurant_categories_1.findRestaurantCategory)(request.category);
     const categoryAliases = (0, restaurant_categories_1.restaurantCategoryAliases)(request.category).map(normalized);
     const categoryScore = category === undefined ? undefined : Math.max(0, ...categoryAliases.map(alias => searchable.includes(alias) ? 1 : joined.includes(alias) ? 0.8 : 0));
@@ -90,6 +107,15 @@ function completenessSignal(place) {
         key: 'completeness', rawScore: present / fields.length, weight: WEIGHTS.completeness, actual: present,
     };
 }
+function personalSignal(candidate) {
+    if (candidate.personal?.verdict === 'love') {
+        return { key: 'personal', rawScore: 1, weight: WEIGHTS.personal, actual: 'love' };
+    }
+    if (candidate.personal?.status === 'want') {
+        return { key: 'personal', rawScore: 0.85, weight: WEIGHTS.personal, actual: 'want' };
+    }
+    return undefined;
+}
 function score(signals) {
     const totalWeight = signals.reduce((sum, signal) => sum + signal.weight, 0);
     if (totalWeight === 0)
@@ -119,6 +145,7 @@ function rankRecommendations(candidates, request) {
             ratingSignal(candidate.place),
             budgetSignal(candidate.place, request.budget),
             completenessSignal(candidate.place),
+            personalSignal(candidate),
         ].filter((signal) => signal !== undefined);
         return {
             place: candidate.place,

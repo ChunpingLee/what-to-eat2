@@ -170,6 +170,31 @@ export async function recommendPlaces(request: RecommendationRequest): Promise<R
   return response.result
 }
 
+export async function dismissRecommendation(poiId: string, scene?: string): Promise<{ dismissed: string }> {
+  const response = await wx.cloud.callFunction<{ dismissed: string }>({
+    name: 'recommend',
+    data: { action: 'dismiss', poiId, ...(scene ? { scene } : {}) },
+  })
+  return response.result
+}
+
+export async function pickRecommendation(poiId: string, scene?: string): Promise<{ picked: string }> {
+  const response = await wx.cloud.callFunction<{ picked: string }>({
+    name: 'recommend',
+    data: { action: 'pick', poiId, ...(scene ? { scene } : {}) },
+  })
+  return response.result
+}
+
+export async function enrichPublicPlaces(poiIds: string[]): Promise<Place[]> {
+  if (poiIds.length === 0) return []
+  const response = await wx.cloud.callFunction<{ places: Place[] }>({
+    name: 'place-enrich',
+    data: { poiIds },
+  })
+  return response.result.places
+}
+
 export async function resolveSharedPlace(payload: { v: 1; poiId: string }): Promise<Place> {
   const response = await wx.cloud.callFunction<{ place: Place }>({
     name: 'share-place',

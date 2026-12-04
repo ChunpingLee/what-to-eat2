@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Place } from '../../src/domain/favorites'
 import type { RecommendationRequest } from '../../src/domain/recommendation'
 import {
+  createRecommendFeedbackHandler,
   createRecommendHandler,
   createLazyRouteTimesClient,
   main as recommendMain,
@@ -17,14 +18,25 @@ import { main as placeRoutesMain } from '../../cloudfunctions/place-routes/index
 import { createAmapClient, createAmapHttp } from '../../cloudfunctions/place-search/amap-client'
 import {
   appendDisplayItems,
+  applyEnrichedPlaces,
+  buildDrawerCtaText,
   buildFilterSummary,
   buildRecommendationInput,
+  countActiveFilters,
   createRecommendationController,
   createRecommendationSubmitter,
+  cycleRadiusValue,
+  cycleTravelMode,
+  formatBudgetQuickLabel,
+  nextBudgetPreset,
   nextRadiusValue,
+  pickRandomItem,
+  rotateBatchItems,
+  shouldAutoRefreshFilters,
   toDisplayItem,
   widenSuggest,
 } from '../../miniprogram/pages/recommend/index'
+import { RECOMMEND_SCENES, defaultSceneForHour } from '../../src/domain/recommend-scenes'
 import { FIXED_RESTAURANT_CATEGORIES } from '../../src/domain/restaurant-categories'
 
 const unlimitedLimiter = { acquire: vi.fn().mockResolvedValue(undefined) }
@@ -781,5 +793,199 @@ describe('recommendation page controller', () => {
     expect(added.map(item => item.place.poiId)).toEqual(['p03'])
     expect(added[0].rankIndex).toBe(2)
     expect(added[0].proximityLabel).toBe('路程 8 分钟')
+  })
+})
+
+describe('M3 scenes, personal feedback, and 10s picker', () => {
+  it('selects sensible default scenes by time of day', () => {
+    expect(defaultSceneForHour(12)).toBe('quick_lunch')
+    expect(defaultSceneForHour(19)).toBe('treat')
+    expect(defaultSceneForHour(23)).toBe('late_night')
+    expect(defaultSceneForHour(15)).toBe('blind_box')
+  })
+
+  it('excludes avoided and dismissed places, boosts love/want favorites, and supports from_favorites scene', async () => {
+    const pAvoid = place(1, { name: '避雷火锅' })
+    const pDismissed = place(2, { name: '今天不想吃火锅' })
+    const pLove = place(3, { name: '红榜火锅' })
+    const pPlain = place(4, { name: '普通火锅' })
+    const deps = dependencies([pAvoid, pDismissed, pLove, pPlain], [10, 10])
+    const handler = createRecommendHandler({
+      ...deps,
+      userContext: {
+        loadPersonalContext: async () => ({
+          favorites: [
+            { place: pAvoid, meta: { status: 'visited', verdict: 'avoid' } },
+            { place: pLove, meta: { status: 'visited', verdict: 'love' } },
+          ],
+          dismissedPoiIds: new Set(['p02']),
+        }),
+      },
+    })
+
+    const res = await handler(request)
+    expect(res.items.map(item => item.place.poiId)).toEqual(['p03', 'p04'])
+    expect(res.items[0].reasons).toContain('你的红榜心头好')
+
+    const favOnly = await handler({
+      scene: 'from_favorites',
+      center,
+      radiusMeters: 5_000,
+      travelMode: 'walking',
+    })
+    expect(favOnly.items.map(item => item.place.poiId)).toEqual(['p03'])
+  })
+
+  it('records dismiss and pick feedback events under account lock', async () => {
+    const writes: Array<{ collection: string; body: Record<string, unknown> }> = []
+    const database = {
+      runTransaction: async <T>(cb: (tx: unknown) => Promise<T>) => cb({
+        collection: (name: string) => ({
+          doc: () => ({
+            get: async () => ({ data: name === 'users' ? [{ status: 'active' }] : undefined }),
+            set: async (body: Record<string, unknown>) => {
+              expect(body).not.toHaveProperty('_id')
+              writes.push({ collection: name, body })
+            },
+            remove: async () => undefined,
+          }),
+        }),
+      }),
+    }
+    const feedback = createRecommendFeedbackHandler({
+      getOpenId: () => 'u1',
+      database: database as never,
+      now: () => 1_700_000_000_000,
+    })
+
+    await expect(feedback({ action: 'dismiss', poiId: 'p01', scene: 'treat' })).resolves.toEqual({ dismissed: 'p01' })
+    await expect(feedback({ action: 'pick', poiId: 'p03', scene: 'treat' })).resolves.toEqual({ picked: 'p03' })
+    expect(writes).toHaveLength(2)
+    expect(writes[0].body).toMatchObject({ _openid: 'u1', poiId: 'p01', action: 'dismiss', scene: 'treat' })
+    expect(writes[0].body.expiresAt).toBeTypeOf('string')
+  })
+
+  it('picks a random restaurant avoiding immediate repeat and applies enriched place summaries', () => {
+    const ctx = { maxMinutes: 30, radiusMeters: 5_000, travelMode: 'walking' as const }
+    const d1 = toDisplayItem({ place: place(1), distanceMeters: 100, travelMinutes: 3, travelTimeUnavailable: false, score: 80, reasons: [] }, 0, ctx)
+    const d2 = toDisplayItem({ place: place(2), distanceMeters: 200, travelMinutes: 5, travelTimeUnavailable: false, score: 75, reasons: [] }, 1, ctx)
+
+    expect(pickRandomItem([d1, d2], 'p01', () => 0)?.poiId).toBe('p02')
+
+    const applied = applyEnrichedPlaces([d1, d2], [{
+      ...place(1),
+      enrichment: {
+        signatureDishes: ['毛肚', '鲜鸭血'],
+        flavorTags: ['麻辣'],
+        sceneTags: ['朋友小聚'],
+        oneLiner: '锅底香辣过瘾',
+        enrichedAt: '2026-12-04T00:00:00.000Z',
+      },
+    }])
+    expect(applied[0].oneLiner).toBe('锅底香辣过瘾')
+    expect(applied[0].signatureDishes).toEqual(['毛肚', '鲜鸭血'])
+    expect(applied[1].signatureDishes).toEqual([])
+  })
+
+  it.each(
+    RECOMMEND_SCENES.filter(scene => !scene.fromFavorites),
+  )('queries Amap by typecode without multi-word keywords for scene $id', async scene => {
+    const plainPlace = place(1, { name: '街角小馆', categories: ['餐饮服务', '中餐厅'], tags: [] })
+    const deps = dependencies([plainPlace], [10])
+
+    const result = await createRecommendHandler(deps)({
+      scene: scene.id,
+      random: Boolean(scene.useRestaurantTypecode),
+      center,
+      radiusMeters: 5_000,
+      travelMode: 'driving',
+    })
+
+    expect(deps.searchClient.search).toHaveBeenCalledWith(expect.objectContaining({
+      keywords: '',
+      types: scene.typecodes,
+    }))
+    expect(result.items.map(item => item.place.poiId)).toEqual(['p01'])
+  })
+
+  it('rotates top items to the end when switching batches', () => {
+    const ctx = { maxMinutes: 30, radiusMeters: 5_000, travelMode: 'walking' as const }
+    const items = [1, 2, 3, 4, 5].map((num, idx) =>
+      toDisplayItem({ place: place(num), distanceMeters: 100 * num, travelTimeUnavailable: false, score: 80 - idx, reasons: [] }, idx, ctx))
+
+    expect(rotateBatchItems(items, 3).map(item => item.poiId)).toEqual(['p04', 'p05', 'p01', 'p02', 'p03'])
+  })
+
+  it('validates filter readiness before auto-refreshing recommendations', () => {
+    expect(shouldAutoRefreshFilters({ scene: 'treat', radiusMeters: 3_000, travelMode: 'walking' }, 'scene')).toBe(true)
+    expect(shouldAutoRefreshFilters({ radiusMeters: 5_000, travelMode: 'driving', keywords: '' }, 'keywords')).toBe(false)
+    expect(shouldAutoRefreshFilters({ radiusMeters: 5_000, travelMode: 'driving', keywords: '火锅' }, 'keywords')).toBe(true)
+    expect(shouldAutoRefreshFilters({ radiusMeters: 5_000, travelMode: 'walking', maxMinutes: 0 }, 'scene')).toBe(false)
+    expect(shouldAutoRefreshFilters({ radiusMeters: 5_000, travelMode: 'driving', budget: { min: 200, max: 100 } }, 'scene')).toBe(false)
+    expect(shouldAutoRefreshFilters({ radiusMeters: 5_000, travelMode: 'driving', budget: { min: 50, max: 100 } }, 'scene')).toBe(true)
+  })
+
+  it('cycles quick radius, travel mode, and budget presets and tracks active filter badge & drawer CTA', () => {
+    expect(cycleRadiusValue(1_000)).toBe(3_000)
+    expect(cycleRadiusValue(3_000)).toBe(5_000)
+    expect(cycleRadiusValue(5_000)).toBe(10_000)
+    expect(cycleRadiusValue(10_000)).toBe(1_000)
+
+    expect(cycleTravelMode('walking')).toBe('bicycling')
+    expect(cycleTravelMode('bicycling')).toBe('driving')
+    expect(cycleTravelMode('driving')).toBe('walking')
+
+    expect(formatBudgetQuickLabel('', '')).toBe('预算不限')
+    expect(formatBudgetQuickLabel('', '50')).toBe('¥50内')
+    expect(formatBudgetQuickLabel('50', '100')).toBe('¥50-100')
+    expect(formatBudgetQuickLabel('100', '')).toBe('¥100+')
+    expect(formatBudgetQuickLabel('40', '80')).toBe('¥40-80')
+
+    expect(nextBudgetPreset('', '').label).toBe('¥50内')
+    expect(nextBudgetPreset('', '50').label).toBe('¥50-100')
+    expect(nextBudgetPreset('50', '100').label).toBe('¥100+')
+    expect(nextBudgetPreset('100', '').label).toBe('预算不限')
+    expect(nextBudgetPreset('40', '80').label).toBe('预算不限')
+
+    expect(countActiveFilters({
+      preferenceMode: 'scene',
+      category: 'hotpot',
+      keywords: '',
+      budgetMin: '',
+      budgetMax: '',
+      maxMinutes: '',
+      radiusMeters: 5_000,
+      travelMode: 'driving',
+    })).toBe(0)
+
+    expect(countActiveFilters({
+      preferenceMode: 'category',
+      category: 'hotpot',
+      keywords: '',
+      budgetMin: '30',
+      budgetMax: '',
+      maxMinutes: '25',
+      radiusMeters: 3_000,
+      travelMode: 'walking',
+    })).toBe(3)
+
+    expect(buildDrawerCtaText('loading', 0, false)).toBe('正在实时筛选…')
+    expect(buildDrawerCtaText('ready', 10, true)).toBe('查看 10+ 家实时推荐')
+    expect(buildDrawerCtaText('ready', 6, false)).toBe('查看 6 家实时推荐')
+    expect(buildDrawerCtaText('empty', 0, false)).toBe('暂无匹配，调整条件试试')
+    expect(buildDrawerCtaText('idle', 0, false)).toBe('查看推荐结果')
+  })
+
+  it('ships Plan A quick-filter bar and bottom drawer while keeping inputs free of reactive value bindings', () => {
+    const page = readFileSync(join(__dirname, '../../miniprogram/pages/recommend/index.wxml'), 'utf8')
+
+    expect(page).toContain('quick-bar')
+    expect(page).toContain('drawer-sheet')
+    expect(page).toContain('bindtap="onCycleRadius"')
+    expect(page).toContain('bindtap="onCycleTravelMode"')
+    expect(page).toContain('bindtap="onCycleBudgetPreset"')
+    expect(page).toContain('bindtap="onResetFilters"')
+    expect(page).toContain('onCloseFilters')
+    expect(page).not.toMatch(/<input[^>]*\bvalue=/)
   })
 })
