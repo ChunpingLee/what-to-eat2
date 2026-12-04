@@ -1,3 +1,5 @@
+import { readTheme, type ThemeId } from '../services/theme'
+
 const TAB_URLS = ['/pages/home/index', '/pages/recommend/index', '/pages/settings/index']
 
 interface TabBarTapEvent {
@@ -5,16 +7,25 @@ interface TabBarTapEvent {
 }
 
 interface TabBarComponent {
-  data: { selected: number; hidden: boolean }
+  data: { selected: number; hidden: boolean; theme: ThemeId }
   setData(data: Partial<TabBarComponent['data']>): void
   onTap(event: TabBarTapEvent): void
 }
 
 if (typeof Component === 'function') {
   Component<TabBarComponent>({
+    options: {
+      styleIsolation: 'apply-shared',
+    },
     data: {
       selected: 0,
       hidden: false,
+      theme: readTheme(),
+    },
+    lifetimes: {
+      attached(this: TabBarComponent) {
+        this.setData({ theme: readTheme() })
+      },
     },
     methods: {
       onTap(this: TabBarComponent, event: TabBarTapEvent) {

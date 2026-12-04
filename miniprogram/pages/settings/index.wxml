@@ -1,53 +1,88 @@
-<view class="page">
+<view class="page theme-{{theme}}">
   <view class="profile">
     <view class="avatar">🍜</view>
     <view class="profile-body">
-      <view class="profile-title">我的</view>
-      <view class="profile-sub">收藏与美食笔记只属于你</view>
+      <view class="profile-title">我的美食档案</view>
+      <view class="profile-sub">私人种草清单、红黑榜与笔记仅自己可见</view>
     </view>
   </view>
 
-  <view class="card stats-card">
-    <view class="stats-title">我的美食手账</view>
-    <view class="stats-grid">
-      <view class="stat-item">
-        <view class="stat-num">{{stats.total}}</view>
-        <view class="stat-label">全部收藏</view>
+  <view class="card bento-card">
+    <view class="card-head">
+      <view class="card-title">个人美食资产</view>
+      <view class="card-sub">已记录 {{stats.dishesCount}} 道必点菜</view>
+    </view>
+    <view class="bento-grid">
+      <view class="bento-hero">
+        <view class="bento-hero-num">{{stats.total}}</view>
+        <view class="bento-hero-label">全部收藏餐厅</view>
       </view>
-      <view class="stat-item">
-        <view class="stat-num">{{stats.want}}</view>
-        <view class="stat-label">想去吃</view>
+      <view class="bento-col">
+        <view class="bento-mini">
+          <view class="bento-mini-num">{{stats.want}}</view>
+          <view class="bento-mini-label">想去吃</view>
+        </view>
+        <view class="bento-mini bento-mini-love">
+          <view class="bento-mini-num">{{stats.love}}</view>
+          <view class="bento-mini-label">红榜推荐</view>
+        </view>
       </view>
-      <view class="stat-item">
-        <view class="stat-num stat-love">{{stats.love}}</view>
-        <view class="stat-label">红榜店铺</view>
+      <view class="bento-col">
+        <view class="bento-mini">
+          <view class="bento-mini-num">{{stats.visited}}</view>
+          <view class="bento-mini-label">已打卡</view>
+        </view>
+        <view class="bento-mini bento-mini-avoid">
+          <view class="bento-mini-num">{{stats.avoid}}</view>
+          <view class="bento-mini-label">已避雷屏蔽</view>
+        </view>
       </view>
-      <view class="stat-item">
-        <view class="stat-num">{{stats.dishesCount}}</view>
-        <view class="stat-label">必点菜数</view>
-      </view>
+    </view>
+  </view>
+
+  <view class="card theme-card">
+    <view class="card-head">
+      <view class="card-title">界面风格</view>
+      <view class="card-sub">双主题即时生效</view>
+    </view>
+    <view class="theme-grid">
+      <button wx:for="{{themeOptions}}" wx:key="id" class="theme-option {{theme === item.id ? 'active' : ''}}" data-theme="{{item.id}}" bindtap="onSelectTheme">
+        <view class="theme-preview" style="background: {{item.previewBg}}; border-color: {{item.previewBorder}};">
+          <view class="preview-hero" style="background: {{item.previewHero}};"></view>
+          <view class="preview-row">
+            <view class="preview-card" style="background: {{item.previewCard}}; border-color: {{item.previewBorder}};"></view>
+            <view class="preview-dot" style="background: {{item.previewAccent}};"></view>
+          </view>
+        </view>
+        <view class="theme-meta">
+          <view class="theme-name-row">
+            <text class="theme-name">{{item.name}}</text>
+            <text wx:if="{{theme === item.id}}" class="theme-badge">使用中</text>
+          </view>
+          <view class="theme-desc">{{item.desc}}</view>
+        </view>
+      </button>
     </view>
   </view>
 
   <view class="card info-card">
-    <view class="info-title">数据与隐私</view>
+    <view class="info-title">数据与隐私边界</view>
     <view class="info-row">
       <view class="info-emoji">🔒</view>
-      <view class="info-text">你可以删除本账号的收藏、美食笔记、导入记录、推荐反馈和用户记录。</view>
+      <view class="info-text">你可以随时一键删除本账号的全部收藏、笔记、导入记录与推荐反馈。</view>
     </view>
     <view class="info-row">
       <view class="info-emoji">🖼️</view>
-      <view class="info-text">截图识别仅在云端完成提取并立即删除临时图片，不留存原图。</view>
+      <view class="info-text">截图识别仅在云端完成结构化提取并立即删除临时图片，不留存原图。</view>
     </view>
     <view class="info-row">
       <view class="info-emoji">🌐</view>
-      <view class="info-text">公开餐厅数据和其他用户数据不会被删除。</view>
+      <view class="info-text">公共门店资料与其他用户数据相互隔离，互不影响。</view>
     </view>
   </view>
 
   <view class="danger-zone">
-    <view class="danger-title">危险操作</view>
-    <button class="danger-btn" loading="{{deleting}}" disabled="{{deleting}}" bindtap="onDeleteAccount">注销账号并删除个人数据</button>
+    <button class="danger-link" loading="{{deleting}}" disabled="{{deleting}}" bindtap="onDeleteAccount">注销账号并永久删除个人数据</button>
     <view wx:if="{{errorMessage}}" class="error">{{errorMessage}}</view>
   </view>
 </view>

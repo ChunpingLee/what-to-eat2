@@ -9,14 +9,14 @@
   ],
   "window": {
     "navigationBarTitleText": "最想吃啥",
-    "navigationBarBackgroundColor": "#FFF7EF",
+    "navigationBarBackgroundColor": "#F7F4EE",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#FFF7EF"
+    "backgroundColor": "#F7F4EE"
   },
   "tabBar": {
     "custom": true,
-    "color": "#A18877",
-    "selectedColor": "#E04E1F",
+    "color": "#78716C",
+    "selectedColor": "#D95D39",
     "backgroundColor": "#FFFFFF",
     "list": [
       { "pagePath": "pages/home/index", "text": "想吃" },

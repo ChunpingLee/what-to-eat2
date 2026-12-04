@@ -3,6 +3,7 @@ import type { GeoPoint } from '../../shared/types'
 import { listFavoriteEntries } from '../../services/cloud'
 import { clearHomeSnapshot, readHomeSnapshot, saveHomeSnapshot } from '../../services/home-cache'
 import { chooseManualLocation, getCurrentLocation } from '../../services/location'
+import { readTheme, syncPageTheme, type ThemeId } from '../../services/theme'
 import {
   createHomeController,
   type HomeCounts,
@@ -30,6 +31,7 @@ const filterOptions: readonly FilterOption[] = [
 ]
 
 interface HomeData {
+  theme: ThemeId
   status: DisplayStatus
   refreshing: boolean
   center?: GeoPoint
@@ -69,7 +71,7 @@ interface OpenLocationEvent {
 interface HomePage {
   data: HomeData
   setData(data: Partial<HomeData>): void
-  getTabBar?(): { setData(data: { selected?: number; hidden?: boolean }): void } | undefined
+  getTabBar?(): { setData(data: { selected?: number; hidden?: boolean; theme?: ThemeId }): void } | undefined
   onLoad(): void
   onShow(): void
   loadHome(center: GeoPoint, radiusMeters: number, filter?: FavoriteFilter, silent?: boolean): Promise<void>
@@ -85,6 +87,7 @@ interface HomePage {
 
 Page<HomePage>({
   data: {
+    theme: readTheme(),
     status: 'loading',
     refreshing: false,
     radiusMeters: 0,
@@ -100,6 +103,7 @@ Page<HomePage>({
   },
 
   onLoad(this: HomePage) {
+    syncPageTheme(this)
     const cached = readHomeSnapshot()
     if (cached && cached.items.length > 0) {
       this.setData({
@@ -119,7 +123,8 @@ Page<HomePage>({
   },
 
   onShow(this: HomePage) {
-    this.getTabBar?.()?.setData({ selected: 0, hidden: false })
+    const theme = syncPageTheme(this)
+    this.getTabBar?.()?.setData({ selected: 0, hidden: false, theme })
     if (this.data.center && this.data.status !== 'loading') {
       void this.loadHome(this.data.center, this.data.radiusMeters, this.data.statusFilter, true)
     }

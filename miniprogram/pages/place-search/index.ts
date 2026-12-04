@@ -10,10 +10,12 @@ import {
 } from '../../services/cloud'
 import type { Place } from '../../shared/favorites'
 import { chooseManualLocation, getCurrentLocation } from '../../services/location'
+import { readTheme, syncPageTheme, type ThemeId } from '../../services/theme'
 
 type SearchStatus = 'idle' | 'searching' | 'ready' | 'empty' | 'error'
 
 interface PlaceSearchData {
+  theme: ThemeId
   keywords: string
   city: string
   status: SearchStatus
@@ -33,6 +35,7 @@ interface PlaceSearchPage {
   values?: { keywords: string; city: string }
   setData(data: Partial<PlaceSearchData>): void
   onLoad(options: Record<string, unknown>): void
+  onShow(): void
   onKeywordInput(event: InputEvent): void
   onCityInput(event: InputEvent): void
   onSearch(): void
@@ -142,11 +145,13 @@ const controller = createPlaceSearchController({ listFavorites, searchPlaces })
 if (typeof Page === 'function') {
   Page<PlaceSearchPage>({
     data: {
+      theme: readTheme(),
       keywords: '', city: '', status: 'idle', branches: [], selectedPoiIds: [],
       submitting: false, errorMessage: '', stale: false,
     },
 
     onLoad(this: PlaceSearchPage, options: Record<string, unknown>) {
+      syncPageTheme(this)
       const prefill = searchPrefill(options)
       this.values = { keywords: prefill.keywords, city: prefill.city }
       if (prefill.keywords || prefill.city) this.setData(prefill)
@@ -165,6 +170,10 @@ if (typeof Page === 'function') {
           this.setData({ status: 'error', errorMessage: `无法确认已有收藏：${visibleError(error)}` })
         }
       })
+    },
+
+    onShow(this: PlaceSearchPage) {
+      syncPageTheme(this)
     },
 
     onKeywordInput(this: PlaceSearchPage, event: InputEvent) {

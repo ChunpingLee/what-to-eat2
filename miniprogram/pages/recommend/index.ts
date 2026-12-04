@@ -17,6 +17,7 @@ import {
   recommendPlaces,
 } from '../../services/cloud'
 import { chooseManualLocation, getCurrentLocation } from '../../services/location'
+import { readTheme, syncPageTheme, type ThemeId } from '../../services/theme'
 import { formatDistanceLabel } from '../home/controller'
 
 type RecommendationStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'locationRequired' | 'error'
@@ -55,6 +56,7 @@ export interface DisplayItem extends RecommendationItem, DisplayBars {
 }
 
 interface RecommendationData {
+  theme: ThemeId
   status: RecommendationStatus
   preferenceMode: PreferenceMode
   scene?: RecommendSceneId
@@ -114,7 +116,7 @@ interface RecommendationPage {
   /** Non-reactive: debounce timer for text/numeric filter inputs. */
   filterDebounceTimer?: ReturnType<typeof setTimeout>
   setData(data: Partial<RecommendationData>): void
-  getTabBar?(): { setData(data: { selected?: number; hidden?: boolean }): void } | undefined
+  getTabBar?(): { setData(data: { selected?: number; hidden?: boolean; theme?: ThemeId }): void } | undefined
   onLoad(): void
   onShow(): void
   onHide(): void
@@ -583,6 +585,7 @@ const submitter = createRecommendationSubmitter()
 const suggestedOnInit = defaultSceneForHour(new Date().getHours())
 
 const initialData: RecommendationData = {
+  theme: readTheme(),
   status: 'idle',
   preferenceMode: 'scene',
   scene: suggestedOnInit,
@@ -632,6 +635,7 @@ if (typeof Page === 'function') {
     data: initialData,
 
     onLoad(this: RecommendationPage) {
+      syncPageTheme(this)
       this.values = { keywords: '', budgetMin: '', budgetMax: '', maxMinutes: '' }
       const suggested = defaultSceneForHour(new Date().getHours())
       const sceneDef = findRecommendScene(suggested)
@@ -651,7 +655,8 @@ if (typeof Page === 'function') {
     },
 
     onShow(this: RecommendationPage) {
-      this.getTabBar?.()?.setData({ selected: 1, hidden: this.data.filtersOpen })
+      const theme = syncPageTheme(this)
+      this.getTabBar?.()?.setData({ selected: 1, hidden: this.data.filtersOpen, theme })
     },
 
     onHide(this: RecommendationPage) {

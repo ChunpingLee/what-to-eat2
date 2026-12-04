@@ -16,6 +16,7 @@ import {
   updateFavorite,
 } from '../../services/cloud'
 import { buildShareDetailPath, validateSharePoiId } from '../../shared/share'
+import { readTheme, syncPageTheme, type ThemeId } from '../../services/theme'
 
 export interface ShareOptions { v: 1; poiId: string }
 
@@ -96,6 +97,7 @@ const MOOD_OPTIONS: readonly MoodOption[] = [
 ]
 
 interface DetailData {
+  theme: ThemeId
   status: DetailStatus
   place?: Place
   categoriesText: string
@@ -125,6 +127,7 @@ interface PlaceDetailPage {
   values?: { dishesText: string; noteText: string }
   setData(data: Partial<DetailData>): void
   onLoad(options: Record<string, unknown>): void
+  onShow(): void
   applyFavoriteMeta(meta?: FavoriteMeta): void
   onOpenLocation(): void
   onAddFavorite(): Promise<void>
@@ -167,6 +170,7 @@ function parseDishes(raw: string): string[] {
 if (typeof Page === 'function') {
   Page<PlaceDetailPage>({
     data: {
+      theme: readTheme(),
       status: 'loading',
       categoriesText: '',
       adding: false,
@@ -182,6 +186,7 @@ if (typeof Page === 'function') {
     },
 
     onLoad(this: PlaceDetailPage, options: Record<string, unknown>) {
+      syncPageTheme(this)
       this.values = { dishesText: '', noteText: '' }
       let payload: ShareOptions
       try { payload = parseShareOptions(options) } catch (error) {
@@ -202,6 +207,10 @@ if (typeof Page === 'function') {
           }).catch(() => undefined)
         }
       }).catch(error => this.setData({ status: 'error', errorMessage: visibleError(error) }))
+    },
+
+    onShow(this: PlaceDetailPage) {
+      syncPageTheme(this)
     },
 
     applyFavoriteMeta(this: PlaceDetailPage, meta?: FavoriteMeta) {

@@ -1,6 +1,16 @@
 import type { FavoriteEntry } from '../../shared/favorites'
 import { deleteAccount, listFavoriteEntries } from '../../services/cloud'
 import { clearHomeSnapshot } from '../../services/home-cache'
+import {
+  THEME_OPTIONS,
+  clearTheme,
+  isThemeId,
+  readTheme,
+  saveTheme,
+  syncPageTheme,
+  type ThemeId,
+  type ThemeOption,
+} from '../../services/theme'
 
 export interface FoodStats {
   total: number
@@ -52,16 +62,24 @@ export function createDeleteAccountAction(deps: {
 }
 
 interface SettingsData {
+  theme: ThemeId
+  themeOptions: readonly ThemeOption[]
   stats: FoodStats
   deleting: boolean
   errorMessage: string
 }
 
+interface ThemeSelectEvent {
+  currentTarget: { dataset: { theme?: unknown } }
+}
+
 interface SettingsPage {
   data: SettingsData
   setData(data: Partial<SettingsData>): void
-  getTabBar?(): { setData(data: { selected?: number; hidden?: boolean }): void } | undefined
+  getTabBar?(): { setData(data: { selected?: number; hidden?: boolean; theme?: ThemeId }): void } | undefined
+  onLoad(): void
   onShow(): void
+  onSelectTheme(event: ThemeSelectEvent): void
   onDeleteAccount(): Promise<void>
 }
 
@@ -76,23 +94,40 @@ const deleteAccountAction = createDeleteAccountAction({
     return result.confirm
   },
   deleteAccount,
-  clearLocalCache() { clearHomeSnapshot() },
+  clearLocalCache() {
+    clearHomeSnapshot()
+    clearTheme()
+  },
   relaunch(url) { wx.reLaunch({ url }) },
 })
 
 if (typeof Page === 'function') {
   Page<SettingsPage>({
     data: {
+      theme: readTheme(),
+      themeOptions: THEME_OPTIONS,
       stats: { total: 0, want: 0, visited: 0, love: 0, avoid: 0, dishesCount: 0 },
       deleting: false,
       errorMessage: '',
     },
 
+    onLoad(this: SettingsPage) {
+      syncPageTheme(this)
+    },
+
     onShow(this: SettingsPage) {
-      this.getTabBar?.()?.setData({ selected: 2, hidden: false })
+      const theme = syncPageTheme(this)
+      this.getTabBar?.()?.setData({ selected: 2, hidden: false, theme })
       void listFavoriteEntries()
         .then(entries => this.setData({ stats: computeFoodStats(entries) }))
         .catch(() => undefined)
+    },
+
+    onSelectTheme(this: SettingsPage, event: ThemeSelectEvent) {
+      const next = event.currentTarget.dataset.theme
+      if (!isThemeId(next) || next === this.data.theme) return
+      saveTheme(next)
+      syncPageTheme(this)
     },
 
     async onDeleteAccount(this: SettingsPage) {

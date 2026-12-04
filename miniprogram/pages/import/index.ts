@@ -16,6 +16,7 @@ import {
   type LinkImportResult,
 } from '../../services/cloud'
 import { getCurrentLocation } from '../../services/location'
+import { readTheme, syncPageTheme, type ThemeId } from '../../services/theme'
 
 type ImportMode = 'image' | 'text' | 'link'
 type ImportStatus = 'idle' | 'importing' | 'matched' | 'search' | 'manual' | 'error'
@@ -34,6 +35,7 @@ interface UnmatchedShopHint {
 }
 
 interface ImportData {
+  theme: ThemeId
   mode: ImportMode
   city: string
   imagePath: string
@@ -62,6 +64,7 @@ interface ImportPage {
   shopByPoiId?: Record<string, ExtractedShop>
   setData(data: Partial<ImportData>): void
   onLoad(): void
+  onShow(): void
   onModeChange(event: ModeEvent): void
   onUrlInput(event: InputEvent): void
   onTextInput(event: InputEvent): void
@@ -175,6 +178,7 @@ function compressImportImage(src: string): Promise<string> {
 if (typeof Page === 'function') {
   Page<ImportPage>({
     data: {
+      theme: readTheme(),
       mode: 'image',
       city: '',
       imagePath: '',
@@ -192,6 +196,7 @@ if (typeof Page === 'function') {
     },
 
     onLoad(this: ImportPage) {
+      syncPageTheme(this)
       this.values = { url: '', text: '', city: '' }
       this.shopByPoiId = {}
       void getCurrentLocation()
@@ -202,6 +207,10 @@ if (typeof Page === 'function') {
           this.setData({ city: geo.city })
         })
         .catch(() => undefined)
+    },
+
+    onShow(this: ImportPage) {
+      syncPageTheme(this)
     },
 
     onModeChange(this: ImportPage, event: ModeEvent) {

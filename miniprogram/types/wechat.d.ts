@@ -34,6 +34,18 @@ declare const wx: {
   getStorageSync(key: string): unknown
   setStorageSync(key: string, data: unknown): void
   removeStorageSync(key: string): void
+  setNavigationBarColor(options: {
+    frontColor: '#000000' | '#ffffff'
+    backgroundColor: string
+    animation?: {
+      duration?: number
+      timingFunc?: 'linear' | 'easeIn' | 'easeOut' | 'easeInOut'
+    }
+  }): void
+  makePhoneCall(options: {
+    phoneNumber: string
+    fail?(error: unknown): void
+  }): void
   openLocation(options: {
     latitude: number
     longitude: number

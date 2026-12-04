@@ -1,24 +1,42 @@
 /**
- * 设计令牌 — 方向 A「暖食手账」
- * 暖白纸感底色 + 主色落日橙 + 卡片圆角阴影
+ * V3 双主题设计令牌引擎
+ * 1) editorial（默认）：「暖纸杂志 Editorial Bistro」暖亚麻底 + 细线排印 + 陶土红点缀
+ * 2) popzine：「多巴胺贴纸 Pop Zine」奶油底 + 墨黑描边硬阴影 + 高饱和贴纸反馈
  */
-page {
-  --bg: #FFF7EF;
+page,
+.theme-editorial {
+  --bg: #F7F4EE;
   --card: #FFFFFF;
-  --primary: #FF6A3D;
-  --primary-deep: #FF5B2E;
-  --primary-grad: linear-gradient(90deg, #FF8A50, #FF5B2E);
-  --title: #3D2B22;
-  --sub: #A18877;
-  --sub2: #B3A396;
-  --tag-bg: #FFF1E4;
-  --tag-text: #C0552F;
-  --tag-soft: #FAF3EA;
-  --line: #F1E7DC;
-  --seg-bg: #F4E7DA;
-  --danger: #C0392B;
-  --shadow: 0 10rpx 30rpx rgba(224, 108, 47, 0.10);
-  --shadow-lift: 0 16rpx 40rpx rgba(224, 108, 47, 0.18);
+  --surface: #EFE9DF;
+  --primary: #D95D39;
+  --primary-deep: #BF4B2A;
+  --primary-grad: linear-gradient(135deg, #EB774B, #D95D39);
+  --primary-text: #FFFFFF;
+  --title: #2B211C;
+  --sub: #78716C;
+  --sub2: #A8A29E;
+  --tag-bg: #FDEFE6;
+  --tag-text: #B84725;
+  --tag-soft: #F3EFE8;
+  --accent-ok: #3F624D;
+  --accent-mint: #E9F0EB;
+  --line: #E6DFD3;
+  --seg-bg: #ECE6DC;
+  --danger: #B83B2E;
+  --hero-bg: linear-gradient(145deg, #D95D39 0%, #E87A48 58%, #F29559 100%);
+  --hero-title: #FFFFFF;
+  --hero-sub: rgba(255, 248, 240, 0.92);
+  --hero-chip-bg: rgba(255, 255, 255, 0.22);
+  --hero-chip-text: #FFFFFF;
+  --hero-border: 2rpx solid rgba(217, 93, 57, 0.18);
+  --hero-cta-bg: #FFFFFF;
+  --hero-cta-text: #C44A26;
+  --border-w: 2rpx;
+  --radius-card: 28rpx;
+  --radius-pill: 999rpx;
+  --shadow: 0 4rpx 18rpx rgba(28, 25, 23, 0.04);
+  --shadow-lift: 0 12rpx 28rpx rgba(217, 93, 57, 0.16);
+  --shadow-btn: 0 8rpx 20rpx rgba(217, 93, 57, 0.24);
 
   background: var(--bg);
   color: var(--title);
@@ -26,18 +44,57 @@ page {
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
 }
 
+.theme-popzine {
+  --bg: #FFF8E2;
+  --card: #FFFFFF;
+  --surface: #FFEAB5;
+  --primary: #FF5A36;
+  --primary-deep: #E64825;
+  --primary-grad: #FF5A36;
+  --primary-text: #FFFFFF;
+  --title: #1E1916;
+  --sub: #5B5148;
+  --sub2: #7C7066;
+  --tag-bg: #FFEAB5;
+  --tag-text: #1E1916;
+  --tag-soft: #FFF3CC;
+  --accent-ok: #2BB5C6;
+  --accent-mint: #4ECDC4;
+  --line: #1E1916;
+  --seg-bg: #FFEAB5;
+  --danger: #D92D20;
+  --hero-bg: #FFD23F;
+  --hero-title: #1E1916;
+  --hero-sub: #4A3E35;
+  --hero-chip-bg: #FFFFFF;
+  --hero-chip-text: #1E1916;
+  --hero-border: 4rpx solid #1E1916;
+  --hero-cta-bg: #FF5A36;
+  --hero-cta-text: #FFFFFF;
+  --border-w: 4rpx;
+  --radius-card: 24rpx;
+  --radius-pill: 20rpx;
+  --shadow: 6rpx 6rpx 0 #1E1916;
+  --shadow-lift: 8rpx 8rpx 0 #1E1916;
+  --shadow-btn: 4rpx 4rpx 0 #1E1916;
+}
+
 /* ---------- 布局骨架 ---------- */
 .page {
   min-height: 100vh;
-  padding: 32rpx 32rpx 240rpx; /* 底部留出悬浮 dock */
+  background: var(--bg);
+  color: var(--title);
+  padding: 28rpx 32rpx 188rpx; /* 适配瘦身悬浮胶囊 dock */
   box-sizing: border-box;
+  transition: background 0.18s ease, color 0.18s ease;
 }
 
 /* ---------- 卡片 ---------- */
 .card {
   background: var(--card);
-  border-radius: 24rpx;
+  border-radius: var(--radius-card);
   padding: 28rpx;
+  border: var(--border-w) solid var(--line);
   box-shadow: var(--shadow);
 }
 
@@ -59,30 +116,46 @@ button::after {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 96rpx;
-  border-radius: 999rpx;
+  height: 92rpx;
+  border-radius: var(--radius-pill);
   background: var(--primary-grad);
-  color: #FFFFFF;
-  font-size: 32rpx;
+  color: var(--primary-text);
+  font-size: 30rpx;
   font-weight: 600;
-  box-shadow: var(--shadow-lift);
+  border: var(--border-w) solid transparent;
+  box-shadow: var(--shadow-btn);
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+.theme-popzine .btn-primary {
+  border-color: #1E1916;
+}
+.theme-popzine .btn-primary:active,
+.theme-popzine .btn-ghost:active,
+.theme-popzine .chip:active {
+  transform: translate(3rpx, 3rpx);
+  box-shadow: 2rpx 2rpx 0 #1E1916;
 }
 .btn-primary[disabled] {
   opacity: 0.6;
-  color: #FFFFFF;
+  color: var(--primary-text);
 }
 
 .btn-ghost {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 88rpx;
-  border-radius: 999rpx;
+  height: 86rpx;
+  border-radius: var(--radius-pill);
   background: var(--card);
   color: var(--primary);
-  font-size: 30rpx;
+  font-size: 28rpx;
   font-weight: 600;
-  border: 2rpx solid var(--line);
+  border: var(--border-w) solid var(--line);
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+.theme-popzine .btn-ghost {
+  color: var(--title);
+  box-shadow: var(--shadow-btn);
 }
 .btn-ghost[disabled] {
   opacity: 0.6;
@@ -93,31 +166,54 @@ button::after {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 14rpx 30rpx;
-  border-radius: 999rpx;
+  padding: 14rpx 28rpx;
+  border-radius: var(--radius-pill);
   background: var(--card);
   color: var(--sub);
   font-size: 26rpx;
-  border: 2rpx solid var(--line);
+  border: var(--border-w) solid var(--line);
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
 }
 .chip.active {
   background: var(--primary);
   border-color: var(--primary);
-  color: #FFFFFF;
+  color: var(--primary-text);
   font-weight: 600;
-  box-shadow: 0 6rpx 16rpx rgba(255, 106, 61, 0.32);
+  box-shadow: var(--shadow-btn);
+}
+.theme-popzine .chip.active {
+  border-color: #1E1916;
 }
 
 /* ---------- 输入框 ---------- */
 .input {
-  height: 88rpx;
+  height: 86rpx;
   padding: 0 28rpx;
-  border-radius: 999rpx;
+  border-radius: var(--radius-pill);
   background: var(--card);
-  border: 2rpx solid var(--line);
+  border: var(--border-w) solid var(--line);
   font-size: 28rpx;
   color: var(--title);
   box-sizing: border-box;
+}
+
+/* ---------- 吸底操作栏基类（供 V3-M2/M3 页面复用） ---------- */
+.sticky-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 80;
+  padding: 16rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
+  background: rgba(255, 255, 255, 0.94);
+  border-top: var(--border-w) solid var(--line);
+  box-shadow: 0 -8rpx 24rpx rgba(28, 25, 23, 0.06);
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+.theme-popzine .sticky-bar {
+  background: #FFFFFF;
 }
 
 /* ---------- 状态文本 ---------- */
@@ -129,6 +225,10 @@ button::after {
   color: var(--danger);
   font-size: 26rpx;
   line-height: 1.5;
+  border: var(--border-w) solid transparent;
+}
+.theme-popzine .error {
+  border-color: #1E1916;
 }
 
 .notice {
@@ -139,15 +239,18 @@ button::after {
   color: var(--tag-text);
   font-size: 26rpx;
   line-height: 1.5;
+  border: var(--border-w) solid var(--line);
 }
 
 .empty {
   margin-top: 20rpx;
-  padding: 48rpx 32rpx;
-  border-radius: 24rpx;
-  background: var(--tag-soft);
+  padding: 44rpx 32rpx;
+  border-radius: var(--radius-card);
+  background: var(--card);
+  border: var(--border-w) solid var(--line);
   color: var(--sub);
   font-size: 26rpx;
   text-align: center;
   line-height: 1.6;
+  box-shadow: var(--shadow);
 }

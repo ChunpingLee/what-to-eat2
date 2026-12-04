@@ -4,74 +4,112 @@
   right: 0;
   bottom: 0;
   z-index: 100;
-  padding: 0 28rpx calc(20rpx + env(safe-area-inset-bottom));
+  padding: 0 36rpx calc(18rpx + env(safe-area-inset-bottom));
   pointer-events: none;
 }
 
 .dock-inner {
   pointer-events: auto;
   display: flex;
-  align-items: flex-end;
-  height: 120rpx;
-  padding: 0 24rpx;
-  border-radius: 52rpx;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  height: 100rpx;
+  padding: 8rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(12px);
+  border: var(--border-w, 2rpx) solid var(--line, #E6DFD3);
+  box-shadow: var(--shadow-lift, 0 12rpx 28rpx rgba(28, 25, 23, 0.10));
+}
+
+.theme-popzine .dock-inner {
   background: #FFFFFF;
-  box-shadow: 0 12rpx 40rpx rgba(61, 43, 34, 0.14);
+  border-radius: 28rpx;
+  border: 4rpx solid #1E1916;
+  box-shadow: 6rpx 6rpx 0 #1E1916;
 }
 
 .tab {
   flex: 1;
+  height: 82rpx;
+  border-radius: 999rpx;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4rpx;
+  gap: 2rpx;
+}
+
+.theme-popzine .tab {
+  border-radius: 18rpx;
 }
 
 .tab-icon {
-  font-size: 40rpx;
+  font-size: 34rpx;
   line-height: 1;
-  transition: transform 0.2s ease;
+  transition: transform 0.18s ease;
 }
 
 .tab.on .tab-icon {
-  transform: scale(1.12);
+  transform: scale(1.1);
 }
 
 .tab-text {
-  font-size: 22rpx;
-  color: #A18877;
+  font-size: 20rpx;
+  color: var(--sub, #78716C);
   line-height: 1.2;
 }
 
 .tab.on .tab-text {
-  color: #E04E1F;
-  font-weight: 600;
+  color: var(--primary, #D95D39);
+  font-weight: 700;
 }
 
-/* 中央凸起按钮 */
-.tab-center {
-  position: relative;
-}
-
-.fab {
-  position: relative;
-  top: -34rpx;
-  width: 104rpx;
-  height: 104rpx;
-  border-radius: 50%;
+/* 中央轻胶囊入口：零纵向突出，释放约 60rpx 页面视野 */
+.tab-center-pill {
+  flex: 1.25;
+  height: 76rpx;
+  border-radius: 999rpx;
+  background: var(--tag-bg, #FDEFE6);
+  color: var(--tag-text, #B84725);
+  border: var(--border-w, 2rpx) solid var(--line, #E6DFD3);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 48rpx;
-  background: linear-gradient(160deg, #FF8A50, #FF5B2E);
-  box-shadow: 0 12rpx 28rpx rgba(255, 91, 46, 0.38);
-  border: 6rpx solid #FFF7EF;
-  box-sizing: content-box;
+  gap: 8rpx;
+  font-size: 24rpx;
+  font-weight: 700;
+  transition: transform 0.12s ease, background 0.15s ease;
 }
 
-.tab-text.text-on {
-  margin-top: -30rpx;
-  color: #E04E1F;
-  font-weight: 600;
+.tab-center-pill.on {
+  background: var(--primary, #D95D39);
+  border-color: var(--primary, #D95D39);
+  color: var(--primary-text, #FFFFFF);
+  box-shadow: var(--shadow-btn, 0 8rpx 20rpx rgba(217, 93, 57, 0.24));
+}
+
+.theme-popzine .tab-center-pill {
+  border-radius: 20rpx;
+  border: 4rpx solid #1E1916;
+  background: #FFD23F;
+  color: #1E1916;
+}
+
+.theme-popzine .tab-center-pill.on {
+  background: #FF5A36;
+  border-color: #1E1916;
+  color: #FFFFFF;
+  box-shadow: 3rpx 3rpx 0 #1E1916;
+}
+
+.tab-center-icon {
+  font-size: 30rpx;
+  line-height: 1;
+}
+
+.tab-center-text {
+  font-size: 24rpx;
+  line-height: 1;
 }
