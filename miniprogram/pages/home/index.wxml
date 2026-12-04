@@ -42,9 +42,28 @@
   </view>
 
   <view wx:else>
-    <view wx:if="{{status === 'loading'}}" class="loading-row">
-      <view class="loading-dot"></view>
-      <text>正在寻找附近想吃…</text>
+    <view wx:if="{{status === 'loading' && !items.length}}">
+      <view class="loading-row">
+        <view class="loading-dot"></view>
+        <text>正在寻找附近想吃…</text>
+      </view>
+      <view class="skeleton-wrap">
+        <view class="skeleton-hero"></view>
+        <view class="skeleton-card">
+          <view class="skeleton-avatar"></view>
+          <view class="skeleton-lines">
+            <view class="skeleton-line skeleton-line-lg"></view>
+            <view class="skeleton-line skeleton-line-sm"></view>
+          </view>
+        </view>
+        <view class="skeleton-card">
+          <view class="skeleton-avatar"></view>
+          <view class="skeleton-lines">
+            <view class="skeleton-line skeleton-line-lg"></view>
+            <view class="skeleton-line skeleton-line-sm"></view>
+          </view>
+        </view>
+      </view>
     </view>
 
     <view wx:if="{{status === 'error'}}" class="error">
@@ -54,6 +73,7 @@
 
     <block wx:if="{{items.length}}">
       <block wx:if="{{viewMode === 'map' && center}}">
+        <view wx:if="{{refreshing}}" class="refresh-banner">正在更新最新距离…</view>
         <view class="map-wrap">
           <map
             class="home-map"
@@ -89,7 +109,8 @@
       <block wx:else>
         <view class="section-head">
           <text class="section-title">今晚就吃它</text>
-          <text class="section-note">按距离最近排在前</text>
+          <text wx:if="{{refreshing}}" class="refresh-pill">正在更新最新距离…</text>
+          <text wx:else class="section-note">按距离最近排在前</text>
         </view>
 
         <navigator url="{{items[0].detailPath}}" class="hero" wx:if="{{items.length > 0}}">
@@ -138,8 +159,12 @@
 
     <view wx:if="{{status === 'empty'}}" class="empty">
       <view class="empty-emoji">🍱</view>
-      <view class="empty-title">这个范围内还没有想吃</view>
-      <view class="empty-sub">搜索一家店，或粘贴朋友分享的链接。</view>
+      <view class="empty-title">{{statusFilter === 'love' ? '还没有标记红榜餐厅' : (statusFilter === 'avoid' ? '还没有标记避雷餐厅' : (statusFilter === 'want' ? '这个范围内还没有想去吃的店' : '这个范围内还没有想吃'))}}</view>
+      <view class="empty-sub">搜一搜附近好店，或者直接截一张小红书/点评种草图一键导入。</view>
+      <view class="empty-actions">
+        <navigator url="/pages/place-search/index" class="empty-btn empty-btn-primary">去搜店收藏</navigator>
+        <navigator url="/pages/import/index" class="empty-btn empty-btn-ghost">AI 截图 / 链接导入</navigator>
+      </view>
     </view>
 
     <navigator wx:if="{{showRecommend}}" url="/pages/recommend/index" open-type="switchTab" class="switch-card">

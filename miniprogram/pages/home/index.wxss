@@ -226,6 +226,87 @@
   50% { transform: scale(1.2); opacity: 1; }
 }
 
+.skeleton-wrap {
+  margin-top: 24rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.skeleton-hero {
+  height: 280rpx;
+  border-radius: 32rpx;
+  background: linear-gradient(110deg, #FFE4D4 25%, #FFF2E8 45%, #FFE4D4 65%);
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.4s ease-in-out infinite;
+}
+
+.skeleton-card {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  padding: 24rpx 28rpx;
+  border-radius: 24rpx;
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.skeleton-avatar {
+  width: 80rpx;
+  height: 80rpx;
+  border-radius: 50%;
+  background: var(--tag-soft);
+  flex-shrink: 0;
+}
+
+.skeleton-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.skeleton-line {
+  height: 24rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(110deg, #F5EAE0 25%, #FCF7F2 45%, #F5EAE0 65%);
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.4s ease-in-out infinite;
+}
+
+.skeleton-line-lg {
+  width: 66%;
+}
+
+.skeleton-line-sm {
+  width: 44%;
+}
+
+@keyframes skeletonShimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+.refresh-banner {
+  margin-top: 20rpx;
+  display: inline-block;
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  background: var(--tag-bg);
+  color: var(--tag-text);
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
+.refresh-pill {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: var(--tag-bg);
+  color: var(--tag-text);
+  font-size: 20rpx;
+  font-weight: 600;
+}
+
 .error {
   margin-top: 32rpx;
   display: flex;
@@ -578,6 +659,31 @@
   margin-top: 10rpx;
   font-size: 24rpx;
   color: var(--sub2);
+}
+
+.empty-actions {
+  margin-top: 28rpx;
+  display: flex;
+  gap: 16rpx;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.empty-btn {
+  padding: 16rpx 30rpx;
+  border-radius: 999rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.empty-btn-primary {
+  background: var(--primary);
+  color: #FFFFFF;
+}
+
+.empty-btn-ghost {
+  background: var(--tag-bg);
+  color: var(--tag-text);
 }
 
 /* ---------- 帮你挑入口 ---------- */

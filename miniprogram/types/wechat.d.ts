@@ -31,6 +31,9 @@ declare const wx: {
   }): Promise<{ confirm: boolean; cancel: boolean }>
   reLaunch(options: { url: string }): void
   switchTab(options: { url: string }): void
+  getStorageSync(key: string): unknown
+  setStorageSync(key: string, data: unknown): void
+  removeStorageSync(key: string): void
   openLocation(options: {
     latitude: number
     longitude: number

@@ -414,6 +414,59 @@
   margin-top: 24rpx;
   border: 2rpx solid #FFB48A;
   background: #FFFDF9;
+  animation: pickedPop 0.28s ease-out;
+}
+
+@keyframes pickedPop {
+  0% { transform: scale(0.95) translateY(10rpx); opacity: 0.5; }
+  60% { transform: scale(1.015); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.rec-skeleton {
+  margin-top: 24rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.rec-skeleton-hero {
+  height: 360rpx;
+  border-radius: 32rpx;
+  background: linear-gradient(110deg, #FFE4D4 25%, #FFF2E8 45%, #FFE4D4 65%);
+  background-size: 200% 100%;
+  animation: recShimmer 1.4s ease-in-out infinite;
+}
+
+.rec-skeleton-card {
+  padding: 28rpx;
+  border-radius: 24rpx;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.rec-skeleton-line {
+  height: 26rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(110deg, #F5EAE0 25%, #FCF7F2 45%, #F5EAE0 65%);
+  background-size: 200% 100%;
+  animation: recShimmer 1.4s ease-in-out infinite;
+}
+
+.rec-skeleton-lg {
+  width: 68%;
+}
+
+.rec-skeleton-sm {
+  width: 46%;
+}
+
+@keyframes recShimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
 }
 
 .picked-badge {

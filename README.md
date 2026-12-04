@@ -1,18 +1,17 @@
 # 最想吃啥（微信小程序）
 
-一款「个人想吃清单 + 附近推荐」微信小程序。用户授权定位后，首页按由近到远展示附近的个人收藏餐馆；附近没有收藏、或用户主动切换时，可按品类、关键词、预算、半径和出行时间获取带透明推荐理由的附近推荐。
+一款「私人美食种草库 + 10 秒帮你拍板」微信小程序。用户可通过截图 AI 提取、文案提取、分享链接或站内搜索建立个人想吃清单，记录仅自己可见的红黑榜、必点菜与私密笔记；首页提供列表/地图双视图与本地快照秒开；「帮你挑」提供 8 大日常决策场景、高频快捷筛选胶囊与底部抽屉、10 秒随机拍板及透明推荐理由。
 
-门店数据全部来自高德 Web 服务 API，用户通过分享链接导入或站内搜索建立自己的清单。不读取美团/大众点评账号收藏，不抓取任何非公开榜单。
+门店公共数据基于高德 Web 服务 API 与可选腾讯位置服务融合，公共特征由后台按需结构化整理并强缓存复用。不读取美团/大众点评账号收藏，不抓取任何非公开榜单，不做公开 UGC 社区。
 
 ## 功能特性
 
-- **收藏优先首页**：附近收藏严格按距离升序排列；默认展示全部，支持 1/3/5/10 公里半径筛选、列表/地图视图切换与想吃/红榜/避雷筛选。
-- **出行方式与时间**：步行、骑行、驾车三种方式，按路线时间过滤收藏与推荐。
-- **站内搜索收藏**：按门店名称或任意餐饮关键词搜索；同名多分店可单选或多选批量收藏，重复收藏自动去重并逐项反馈。
-- **分享链接导入**：粘贴美团、大众点评、高德的门店分享链接，云端解析并匹配高德 POI；唯一匹配进入单店确认，多分店进入多选，匹配不确定降级到搜索，无法识别允许手动输入。
-- **附近推荐**：先按硬条件（品类/关键词、预算、营业状态）筛候选，再对靠前候选计算路线时间；返回 3–10 家门店，每条附来自实际打分信号的推荐理由。
-- **单店分享**：分享卡片只携带 `v=1` 和 `poiId`，不暴露分享者身份、备注或完整清单；好友打开后需主动点击才写入自己的收藏。
-- **账号注销**：设置页发起，二次确认后以事务锁 + 分页删除方式清除该用户全部个人数据，公共门店数据和其他账号不受影响。
+- **收藏优先首页**：附近收藏严格按距离升序排列；支持列表/地图双视图、全部/想去吃/红榜/避雷状态筛选与全部/1/3/5/10 公里范围切换；本地非敏感展示快照实现冷启动秒开与后台静默刷新。
+- **自动城市与全城搜店**：结合逆地理编码自动填充当前城市，支持按门店名/关键词全城检索与同名多分店批量勾选收藏。
+- **AI 截图 / 文案 / 链接多维导入**：支持相册截图多模态识别（解析后即时删除临时云端图片）、长文案提取以及美团/大众点评/高德分享链接白名单安全解析，一键入库并自动预填推荐菜与理由。
+- **场景化「帮你挑」**：8 大日常决策场景（午饭快吃、一个人吃、犒劳自己、朋友聚餐、约会氛围、深夜觅食、想吃里挑、随机盲盒）、顶部快捷胶囊（范围/出行/预算）+ 底部半屏抽屉、「不想吃」屏蔽、「换一批」、「🎲 替我拍板」以及异步公共招牌菜/口碑特征富化。
+- **完整个人美食资产**：详情页清晰区隔「公开门店信息」与「仅本人可见的我的美食笔记」；「我的」页展示个人想吃/已打卡/红榜/避雷资产统计。
+- **单店脱敏分享与账号注销**：分享路径仅携带 `v=1` 和 `poiId`；设置页二次确认后以事务锁 + 分页删除清除云端全部个人数据并同步清理本地快照。
 
 ## 技术栈
 
@@ -28,39 +27,42 @@ miniprogram/            小程序客户端
   pages/                home（收藏首页）、import（链接导入）、place-search（搜索门店）、
                         recommend（附近推荐）、place-detail（门店详情）、settings（设置）
   components/           branch-picker 多分店勾选组件
-  services/             云函数调用封装（cloud.ts）、定位与手选地点（location.ts）
+  services/             云函数调用封装（cloud.ts）、定位与手选地点（location.ts）、首页本地快照缓存（home-cache.ts）
   shared/               客户端侧共享类型与工具
-cloudfunctions/         云函数，每个目录是独立 npm 包（index.ts 源码，index.js 构建产物）
-  shared/               跨函数共享：CloudBase SDK 形状校验、Node 16 HTTPS JSON 客户端等
-src/                    客户端与云函数共用的领域模型（推荐打分、理由生成、收藏、分享、地理）
+cloudfunctions/         云函数，每个目录是独立 npm 包（index.ts 源码，dist/ 或 index.js 构建产物）
+  shared/               跨函数共享：CloudBase SDK 形状校验、Node 16 HTTPS JSON 客户端、双源融合、AI 客户端与日配额熔断等
+src/                    领域模型（推荐打分、场景预设、理由生成、收藏、分享、地理）
 cloudbase/              数据库安全规则（database.rules.json）与部署脚本（deploy-rules.js）
-tests/                  Vitest 测试：cloudfunctions/、miniprogram/、cloudbase/
-docs/                   设计规格、发布验收清单、隐私数据台账
+tests/                  Vitest 测试：cloudfunctions/、miniprogram/、cloudbase/、domain/
+docs/                   设计规格、发布验收清单、提审功能清单、隐私数据台账
 ```
 
 ## 云函数
 
 | 函数 | 职责 | 环境变量 | 建议超时 |
 | --- | --- | --- | --- |
-| `favorites` | 当前用户收藏的读取、批量新增（去重）和删除 | — | 10 秒 |
-| `place-search` | 高德关键字/周边搜索适配，写 `place_search_cache` 与公共 `places` | `AMAP_WEB_KEY` | 15 秒 |
+| `favorites` | 当前用户收藏读取、批量新增（支持个人笔记/AI 预填）、状态与红黑榜更新、删除 | — | 10 秒 |
+| `place-search` | 高德关键字/周边搜索、城市逆地理编码、可选腾讯 LBS 双源融合，写 `place_search_cache` 与 `places` | `AMAP_WEB_KEY`、`QQMAP_WEB_KEY`（可选） | 15 秒 |
 | `place-routes` | 批量路线时间计算（骑行逐条）与步行/驾车距离测量批量接口 | `AMAP_WEB_KEY`、`AMAP_ROUTE_QPS` | 15 秒 |
-| `link-import` | 分享链接域名白名单校验、安全解析、POI 匹配 | `AMAP_WEB_KEY` | 15 秒 |
-| `recommend` | 候选生成、缺失字段归一化打分、推荐理由生成 | `AMAP_WEB_KEY`、`AMAP_ROUTE_QPS` | 20 秒 |
-| `share-place` | 按 `poiId` 从公共 `places` 读取分享详情（仅公开字段） | — | 10 秒 |
-| `delete-account` | 账号注销：事务锁 + 分页删除个人数据 | — | 30 秒 |
+| `link-import` | 分享链接域名白名单校验、安全解析、全城 fallback POI 匹配 | `AMAP_WEB_KEY` | 15 秒 |
+| `ai-import` | 截图多模态/文本结构化提取、日配额校验、临时截图 `finally` 清理、POI 匹配 | `AMAP_WEB_KEY`、`AI_API_BASE`、`AI_API_KEY`、`AI_VISION_MODEL`、`AI_TEXT_MODEL`、`AI_DAILY_BUDGET_LIMIT` | 30 秒 |
+| `place-enrich` | 公共门店按需 AI 特征摘要生成（14 天 TTL 缓存）与可选双源融合 | `QQMAP_WEB_KEY`、`AI_API_BASE`、`AI_API_KEY`、`AI_TEXT_MODEL`、`AI_DAILY_BUDGET_LIMIT` | 20 秒 |
+| `recommend` | 8 大场景与筛选候选生成、个人红黑榜/不想吃反馈联动打分及「拍板/屏蔽」事件写入 | `AMAP_WEB_KEY`、`AMAP_ROUTE_QPS` | 20 秒 |
+| `share-place` | 按 `poiId` 从公共 `places` 投影公开字段及公共 `enrichment`（严禁返回任何个人笔记） | — | 10 秒 |
+| `delete-account` | 账号注销：事务锁 + 分页删除个人数据及残留云存储临时文件 | — | 30 秒 |
 
 ## 数据库集合
 
 | 集合 | 用途 | 客户端权限 |
 | --- | --- | --- |
 | `users` | 用户状态与偏好 | 仅创建者可读，不可直写 |
-| `favorites` | 收藏（`_openid` + `poiId` 唯一） | 仅创建者可读，不可直写 |
-| `imports` | 链接导入状态与候选 | 仅创建者可读，不可直写 |
-| `recommendation_events` | 推荐反馈（仅个人推荐使用） | 仅创建者可读，不可直写 |
-| `places` | 高德 POI 公共缓存（确定性文档 ID = sha256(poiId)） | 所有人可读，不可直写 |
-| `place_search_cache` | 搜索缓存 | 客户端不可读写 |
+| `favorites` | 收藏、想吃/吃过状态、红黑榜、个人备注与必点菜（`_openid` + `poiId` 唯一） | 仅创建者可读，不可直写 |
+| `imports` | 链接/文本/图片导入记录与提取摘要 | 仅创建者可读，不可直写 |
+| `recommendation_events` | 推荐反馈（「今天不想吃」屏蔽与「拍板」记录） | 仅创建者可读，不可直写 |
+| `places` | 公共 POI 缓存（含双源融合字段与 14 天 TTL AI 公共特征，确定性 ID = `sha256(poiId)`） | 所有人可读，不可直写 |
+| `place_search_cache` | 搜索与逆地理编码缓存 | 客户端不可读写 |
 | `amap_route_rate_limits` | 路线限流时间槽 | 客户端不可读写 |
+| `service_quotas` | 每日 AI 调用配额计数与预算熔断 | 客户端不可读写 |
 
 所有写入均通过云函数完成；数据库规则由 `cloudbase/database.rules.json` 统一定义。
 
@@ -70,7 +72,7 @@ docs/                   设计规格、发布验收清单、隐私数据台账
 
 - [微信开发者工具](https://developers.weixin.qq.com/miniprogram/dev/devtools/download.html)
 - 一个已开通云开发的微信小程序 AppID
-- 高德开放平台 Web 服务 Key
+- 高德开放平台 Web 服务 Key（及可选腾讯位置服务 Key、OpenAI-compatible AI 服务 Key）
 - Node.js（本地跑测试与构建用）
 
 ### 安装与配置
@@ -85,9 +87,11 @@ docs/                   设计规格、发布验收清单、隐私数据台账
 
 3. 开通云开发并创建环境，把环境 ID 填入 `miniprogram/app.ts` 的 `cloudEnvironment`。
 
-4. 为 `place-search`、`place-routes`、`link-import`、`recommend` 配置环境变量（云开发控制台 → 云函数 → 配置）：
-   - `AMAP_WEB_KEY`：高德 Web 服务 Key，只放云端，不写入源码
-   - `AMAP_ROUTE_QPS`：骑行逐条路线 API 限流值（`place-routes`、`recommend`；步行/驾车走距离测量批量接口，不受此限流影响），不高于 Key 实际配额，示例 `3`
+4. 为云函数配置环境变量（云开发控制台 → 云函数 → 配置）：
+   - `AMAP_WEB_KEY`：高德 Web 服务 Key（`place-search`、`place-routes`、`link-import`、`recommend`、`ai-import`）
+   - `AMAP_ROUTE_QPS`：骑行逐条路线 API 限流值（`place-routes`、`recommend`），不高于 Key 实际配额，示例 `3`
+   - `QQMAP_WEB_KEY`（可选）：腾讯位置服务 Key（`place-search`、`place-enrich` 逆地理/双源融合）
+   - `AI_API_BASE`、`AI_API_KEY`、`AI_VISION_MODEL`、`AI_TEXT_MODEL`、`AI_DAILY_BUDGET_LIMIT`（可选）：OpenAI-compatible 服务地址、密钥、视觉/文本模型与日熔断上限（`ai-import`、`place-enrich`；未配置时自动降级，不影响基础功能）
 
 ### 部署数据库规则
 

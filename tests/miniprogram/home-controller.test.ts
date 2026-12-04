@@ -1,5 +1,13 @@
-import { expect, it, vi } from 'vitest'
-import { createHomeController } from '../../miniprogram/pages/home/controller'
+import { describe, expect, it, vi } from 'vitest'
+import { createHomeController, type HomeFavorite } from '../../miniprogram/pages/home/controller'
+import {
+  HOME_SNAPSHOT_STORAGE_KEY,
+  HOME_SNAPSHOT_TTL_MS,
+  clearHomeSnapshot,
+  readHomeSnapshot,
+  saveHomeSnapshot,
+  type KeyValueStorage,
+} from '../../miniprogram/services/home-cache'
 
 it('sorts returned favorites and exposes empty recommendation fallback', async () => {
   const api = { listFavorites: vi.fn().mockResolvedValue([]) }
@@ -98,5 +106,66 @@ it('filters detailed favorite entries by status/verdict, computes counts, and bu
     status: 'ready',
     counts: { all: 3, want: 1, visited: 2, love: 1, avoid: 1 },
     items: [{ poiId: 'p-love', verdictBadge: '红榜' }],
+  })
+})
+
+describe('home lightweight local snapshot cache', () => {
+  function memoryStorage(): KeyValueStorage & { map: Map<string, unknown> } {
+    const map = new Map<string, unknown>()
+    return {
+      map,
+      getStorageSync: (key: string) => map.get(key),
+      setStorageSync: (key: string, data: unknown) => { map.set(key, data) },
+      removeStorageSync: (key: string) => { map.delete(key) },
+    }
+  }
+
+  const sampleItem: HomeFavorite = {
+    place: { poiId: 'p1', name: '缓存测试餐厅', location: { latitude: 31.23, longitude: 121.47 } },
+    meta: { status: 'want' },
+    distanceMeters: 220,
+    poiId: 'p1',
+    detailPath: '/pages/place-detail/index?v=1&poiId=p1',
+    emoji: '🍲',
+    distanceLabel: '220 米',
+    statusLabel: '想去吃',
+    verdictBadge: '想吃',
+    dishesPreview: '',
+    notePreview: '',
+  }
+
+  it('saves and reads a valid snapshot without persisting user GPS center', () => {
+    const store = memoryStorage()
+    const counts = { all: 1, want: 1, visited: 0, love: 0, avoid: 0 }
+
+    saveHomeSnapshot({ radiusMeters: 3_000, statusFilter: 'want', items: [sampleItem], counts }, store, 1_000)
+
+    const raw = store.map.get(HOME_SNAPSHOT_STORAGE_KEY) as Record<string, unknown>
+    expect(raw).not.toHaveProperty('center')
+    expect(readHomeSnapshot(store, 1_000 + 60_000)).toEqual({
+      version: 1,
+      savedAt: 1_000,
+      radiusMeters: 3_000,
+      statusFilter: 'want',
+      items: [sampleItem],
+      counts,
+    })
+  })
+
+  it('invalidates and removes expired or corrupt snapshots and clears on demand', () => {
+    const store = memoryStorage()
+    const counts = { all: 1, want: 1, visited: 0, love: 0, avoid: 0 }
+
+    saveHomeSnapshot({ radiusMeters: 0, statusFilter: 'all', items: [sampleItem], counts }, store, 1_000)
+    expect(readHomeSnapshot(store, 1_000 + HOME_SNAPSHOT_TTL_MS + 1)).toBeUndefined()
+    expect(store.map.has(HOME_SNAPSHOT_STORAGE_KEY)).toBe(false)
+
+    store.setStorageSync(HOME_SNAPSHOT_STORAGE_KEY, { version: 99, bad: true })
+    expect(readHomeSnapshot(store, 1_000)).toBeUndefined()
+    expect(store.map.has(HOME_SNAPSHOT_STORAGE_KEY)).toBe(false)
+
+    saveHomeSnapshot({ radiusMeters: 0, statusFilter: 'all', items: [sampleItem], counts }, store, 1_000)
+    clearHomeSnapshot(store)
+    expect(store.map.has(HOME_SNAPSHOT_STORAGE_KEY)).toBe(false)
   })
 })

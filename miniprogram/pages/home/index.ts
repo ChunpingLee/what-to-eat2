@@ -1,6 +1,7 @@
 import type { FavoriteFilter } from '../../shared/favorites'
 import type { GeoPoint } from '../../shared/types'
 import { listFavoriteEntries } from '../../services/cloud'
+import { clearHomeSnapshot, readHomeSnapshot, saveHomeSnapshot } from '../../services/home-cache'
 import { chooseManualLocation, getCurrentLocation } from '../../services/location'
 import {
   createHomeController,
@@ -30,6 +31,7 @@ const filterOptions: readonly FilterOption[] = [
 
 interface HomeData {
   status: DisplayStatus
+  refreshing: boolean
   center?: GeoPoint
   radiusMeters: number
   radiusOptions: readonly number[]
@@ -67,11 +69,11 @@ interface OpenLocationEvent {
 interface HomePage {
   data: HomeData
   setData(data: Partial<HomeData>): void
-  getTabBar?(): { setData(data: { selected: number }): void } | undefined
+  getTabBar?(): { setData(data: { selected?: number; hidden?: boolean }): void } | undefined
   onLoad(): void
   onShow(): void
   loadHome(center: GeoPoint, radiusMeters: number, filter?: FavoriteFilter, silent?: boolean): Promise<void>
-  requestCurrentLocation(): Promise<void>
+  requestCurrentLocation(silent?: boolean): Promise<void>
   onRadiusChange(event: RadiusEvent): void
   onFilterChange(event: FilterEvent): void
   onViewModeChange(event: ViewModeEvent): void
@@ -84,6 +86,7 @@ interface HomePage {
 Page<HomePage>({
   data: {
     status: 'loading',
+    refreshing: false,
     radiusMeters: 0,
     radiusOptions,
     statusFilter: 'all',
@@ -97,11 +100,26 @@ Page<HomePage>({
   },
 
   onLoad(this: HomePage) {
-    void this.requestCurrentLocation()
+    const cached = readHomeSnapshot()
+    if (cached && cached.items.length > 0) {
+      this.setData({
+        status: 'ready',
+        refreshing: true,
+        radiusMeters: cached.radiusMeters,
+        statusFilter: cached.statusFilter,
+        items: cached.items,
+        counts: cached.counts,
+        activeMapItem: cached.items[0],
+        errorMessage: '',
+      })
+      void this.requestCurrentLocation(true)
+      return
+    }
+    void this.requestCurrentLocation(false)
   },
 
   onShow(this: HomePage) {
-    this.getTabBar?.()?.setData({ selected: 0 })
+    this.getTabBar?.()?.setData({ selected: 0, hidden: false })
     if (this.data.center && this.data.status !== 'loading') {
       void this.loadHome(this.data.center, this.data.radiusMeters, this.data.statusFilter, true)
     }
@@ -115,11 +133,19 @@ Page<HomePage>({
     silent = false,
   ) {
     if (!silent) {
-      this.setData({ status: 'loading', center, radiusMeters, statusFilter: filter, errorMessage: '' })
+      this.setData({ status: 'loading', refreshing: false, center, radiusMeters, statusFilter: filter, errorMessage: '' })
+    } else {
+      this.setData({ refreshing: true, center, radiusMeters, statusFilter: filter, errorMessage: '' })
     }
     const state = await controller.load(center, radiusMeters, filter)
+    if (state.status === 'ready') {
+      saveHomeSnapshot({ radiusMeters, statusFilter: filter, items: state.items, counts: state.counts })
+    } else if (state.status === 'empty' && radiusMeters === 0 && filter === 'all') {
+      clearHomeSnapshot()
+    }
     this.setData({
       status: state.status,
+      refreshing: false,
       center,
       radiusMeters,
       statusFilter: filter,
@@ -132,11 +158,11 @@ Page<HomePage>({
     })
   },
 
-  async requestCurrentLocation(this: HomePage) {
+  async requestCurrentLocation(this: HomePage, silent = false) {
     try {
-      await this.loadHome(await getCurrentLocation(), this.data.radiusMeters, this.data.statusFilter)
+      await this.loadHome(await getCurrentLocation(), this.data.radiusMeters, this.data.statusFilter, silent)
     } catch {
-      this.setData({ status: 'locationRequired', errorMessage: '' })
+      this.setData({ status: 'locationRequired', refreshing: false, errorMessage: '' })
     }
   },
 

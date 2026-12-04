@@ -1,5 +1,6 @@
 import type { FavoriteEntry } from '../../shared/favorites'
 import { deleteAccount, listFavoriteEntries } from '../../services/cloud'
+import { clearHomeSnapshot } from '../../services/home-cache'
 
 export interface FoodStats {
   total: number
@@ -38,11 +39,13 @@ export function computeFoodStats(entries: readonly FavoriteEntry[]): FoodStats {
 export function createDeleteAccountAction(deps: {
   confirm(): Promise<boolean>
   deleteAccount(): Promise<unknown>
+  clearLocalCache?(): void
   relaunch(url: string): void
 }) {
   return async () => {
     if (!await deps.confirm()) return { deleted: false }
     await deps.deleteAccount()
+    deps.clearLocalCache?.()
     deps.relaunch('/pages/home/index')
     return { deleted: true }
   }
@@ -57,7 +60,7 @@ interface SettingsData {
 interface SettingsPage {
   data: SettingsData
   setData(data: Partial<SettingsData>): void
-  getTabBar?(): { setData(data: { selected: number }): void } | undefined
+  getTabBar?(): { setData(data: { selected?: number; hidden?: boolean }): void } | undefined
   onShow(): void
   onDeleteAccount(): Promise<void>
 }
@@ -73,6 +76,7 @@ const deleteAccountAction = createDeleteAccountAction({
     return result.confirm
   },
   deleteAccount,
+  clearLocalCache() { clearHomeSnapshot() },
   relaunch(url) { wx.reLaunch({ url }) },
 })
 
@@ -85,7 +89,7 @@ if (typeof Page === 'function') {
     },
 
     onShow(this: SettingsPage) {
-      this.getTabBar?.()?.setData({ selected: 2 })
+      this.getTabBar?.()?.setData({ selected: 2, hidden: false })
       void listFavoriteEntries()
         .then(entries => this.setData({ stats: computeFoodStats(entries) }))
         .catch(() => undefined)

@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { buildAiNotePatch, flattenAiImportGroups } from '../../miniprogram/pages/import/index'
-import { computeFoodStats } from '../../miniprogram/pages/settings/index'
+import { computeFoodStats, createDeleteAccountAction } from '../../miniprogram/pages/settings/index'
 
 describe('M2 AI import helpers and settings food stats', () => {
   it('builds personal favorite patch from extracted shop metadata', () => {
@@ -80,5 +80,32 @@ describe('M2 AI import helpers and settings food stats', () => {
       avoid: 1,
       dishesCount: 3,
     })
+  })
+
+  it('clears local home cache when account deletion succeeds and leaves it untouched on cancel', async () => {
+    const clearLocalCache = vi.fn()
+    const relaunch = vi.fn()
+    const deleteAccount = vi.fn().mockResolvedValue({ deleted: true })
+
+    const canceled = createDeleteAccountAction({
+      confirm: async () => false,
+      deleteAccount,
+      clearLocalCache,
+      relaunch,
+    })
+    await expect(canceled()).resolves.toEqual({ deleted: false })
+    expect(deleteAccount).not.toHaveBeenCalled()
+    expect(clearLocalCache).not.toHaveBeenCalled()
+
+    const confirmed = createDeleteAccountAction({
+      confirm: async () => true,
+      deleteAccount,
+      clearLocalCache,
+      relaunch,
+    })
+    await expect(confirmed()).resolves.toEqual({ deleted: true })
+    expect(deleteAccount).toHaveBeenCalledOnce()
+    expect(clearLocalCache).toHaveBeenCalledOnce()
+    expect(relaunch).toHaveBeenCalledWith('/pages/home/index')
   })
 })

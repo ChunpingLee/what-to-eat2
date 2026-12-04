@@ -63,9 +63,18 @@
     </view>
   </view>
 
-  <view wx:if="{{status === 'loading'}}" class="loading-row">
-    <view class="loading-dot"></view>
-    <text>正在按当前条件挑选…</text>
+  <view wx:if="{{status === 'loading'}}">
+    <view class="loading-row">
+      <view class="loading-dot"></view>
+      <text>正在按当前条件挑选…</text>
+    </view>
+    <view class="rec-skeleton">
+      <view class="rec-skeleton-hero"></view>
+      <view class="rec-skeleton-card">
+        <view class="rec-skeleton-line rec-skeleton-lg"></view>
+        <view class="rec-skeleton-line rec-skeleton-sm"></view>
+      </view>
+    </view>
   </view>
   <view wx:if="{{status === 'locationRequired'}}" class="notice notice-location">
     <text>无法使用当前位置，可手动选择本次查询地点。</text>
