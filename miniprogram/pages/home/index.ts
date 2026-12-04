@@ -6,6 +6,8 @@ import { chooseManualLocation, getCurrentLocation } from '../../services/locatio
 import { readTheme, syncPageTheme, type ThemeId } from '../../services/theme'
 import {
   createHomeController,
+  cycleHomeRadius,
+  formatHomeRadiusLabel,
   type HomeCounts,
   type HomeFavorite,
   type HomeMapMarker,
@@ -36,6 +38,7 @@ interface HomeData {
   refreshing: boolean
   center?: GeoPoint
   radiusMeters: number
+  radiusLabel: string
   radiusOptions: readonly number[]
   statusFilter: FavoriteFilter
   filterOptions: readonly FilterOption[]
@@ -77,6 +80,7 @@ interface HomePage {
   loadHome(center: GeoPoint, radiusMeters: number, filter?: FavoriteFilter, silent?: boolean): Promise<void>
   requestCurrentLocation(silent?: boolean): Promise<void>
   onRadiusChange(event: RadiusEvent): void
+  onCycleRadius(): void
   onFilterChange(event: FilterEvent): void
   onViewModeChange(event: ViewModeEvent): void
   onMarkerTap(event: MarkerEvent): void
@@ -91,6 +95,7 @@ Page<HomePage>({
     status: 'loading',
     refreshing: false,
     radiusMeters: 0,
+    radiusLabel: formatHomeRadiusLabel(0),
     radiusOptions,
     statusFilter: 'all',
     filterOptions,
@@ -110,6 +115,7 @@ Page<HomePage>({
         status: 'ready',
         refreshing: true,
         radiusMeters: cached.radiusMeters,
+        radiusLabel: formatHomeRadiusLabel(cached.radiusMeters),
         statusFilter: cached.statusFilter,
         items: cached.items,
         counts: cached.counts,
@@ -137,10 +143,11 @@ Page<HomePage>({
     filter: FavoriteFilter = this.data.statusFilter,
     silent = false,
   ) {
+    const radiusLabel = formatHomeRadiusLabel(radiusMeters)
     if (!silent) {
-      this.setData({ status: 'loading', refreshing: false, center, radiusMeters, statusFilter: filter, errorMessage: '' })
+      this.setData({ status: 'loading', refreshing: false, center, radiusMeters, radiusLabel, statusFilter: filter, errorMessage: '' })
     } else {
-      this.setData({ refreshing: true, center, radiusMeters, statusFilter: filter, errorMessage: '' })
+      this.setData({ refreshing: true, center, radiusMeters, radiusLabel, statusFilter: filter, errorMessage: '' })
     }
     const state = await controller.load(center, radiusMeters, filter)
     if (state.status === 'ready') {
@@ -153,6 +160,7 @@ Page<HomePage>({
       refreshing: false,
       center,
       radiusMeters,
+      radiusLabel,
       statusFilter: filter,
       items: state.items,
       counts: state.counts,
@@ -174,7 +182,13 @@ Page<HomePage>({
   onRadiusChange(this: HomePage, event: RadiusEvent) {
     const radiusMeters = event.currentTarget.dataset.radius * 1_000
     if (this.data.center) void this.loadHome(this.data.center, radiusMeters, this.data.statusFilter)
-    else this.setData({ radiusMeters })
+    else this.setData({ radiusMeters, radiusLabel: formatHomeRadiusLabel(radiusMeters) })
+  },
+
+  onCycleRadius(this: HomePage) {
+    const radiusMeters = cycleHomeRadius(this.data.radiusMeters)
+    if (this.data.center) void this.loadHome(this.data.center, radiusMeters, this.data.statusFilter)
+    else this.setData({ radiusMeters, radiusLabel: formatHomeRadiusLabel(radiusMeters) })
   },
 
   onFilterChange(this: HomePage, event: FilterEvent) {

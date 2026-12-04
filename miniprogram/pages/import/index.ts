@@ -38,6 +38,7 @@ interface ImportData {
   theme: ThemeId
   mode: ImportMode
   city: string
+  cityEditorOpen: boolean
   imagePath: string
   status: ImportStatus
   branches: BranchItem[]
@@ -69,6 +70,8 @@ interface ImportPage {
   onUrlInput(event: InputEvent): void
   onTextInput(event: InputEvent): void
   onCityInput(event: InputEvent): void
+  onToggleCityEditor(): void
+  onCityCommit(): void
   onChooseImage(): void
   onToggleApplyNotes(): void
   onImport(): Promise<void>
@@ -181,6 +184,7 @@ if (typeof Page === 'function') {
       theme: readTheme(),
       mode: 'image',
       city: '',
+      cityEditorOpen: false,
       imagePath: '',
       status: 'idle',
       branches: [],
@@ -233,6 +237,20 @@ if (typeof Page === 'function') {
     onUrlInput(this: ImportPage, event: InputEvent) { this.values!.url = inputText(event.detail.value) },
     onTextInput(this: ImportPage, event: InputEvent) { this.values!.text = inputText(event.detail.value) },
     onCityInput(this: ImportPage, event: InputEvent) { this.values!.city = inputText(event.detail.value) },
+
+    onToggleCityEditor(this: ImportPage) {
+      this.setData({
+        cityEditorOpen: !this.data.cityEditorOpen,
+        city: this.values!.city.trim(),
+      })
+    },
+
+    onCityCommit(this: ImportPage) {
+      this.setData({
+        city: this.values!.city.trim(),
+        cityEditorOpen: false,
+      })
+    },
 
     onToggleApplyNotes(this: ImportPage) {
       this.setData({ applyAiNotes: !this.data.applyAiNotes })

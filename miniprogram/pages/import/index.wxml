@@ -1,7 +1,7 @@
 <view class="page theme-{{theme}}">
   <view class="header">
     <view class="headline">导入想吃</view>
-    <view class="subtitle">随手截屏小红书/抖音/聊天图，或粘贴种草文案与分享链接，一键提取餐厅和必点菜。</view>
+    <view class="subtitle">截图、种草文案或分享链接，一键提取餐厅与必点菜。</view>
   </view>
 
   <view class="mode-seg">
@@ -11,8 +11,17 @@
   </view>
 
   <view class="card form-card">
+    <view class="form-top-row">
+      <view class="field-label">{{mode === 'image' ? '种草截图（识别后即刻删图）' : mode === 'text' ? '种草文案 / 聊天记录' : '分享文案或链接'}}</view>
+      <button class="city-chip" bindtap="onToggleCityEditor">📍 {{city || '全城'}} ✎</button>
+    </view>
+
+    <view wx:if="{{cityEditorOpen}}" class="city-edit-row">
+      <input class="input city-inline-input" placeholder="输入城市，留空则全城匹配" value="{{city}}" bindinput="onCityInput" bindconfirm="onCityCommit" />
+      <button class="city-done" bindtap="onCityCommit">完成</button>
+    </view>
+
     <block wx:if="{{mode === 'image'}}">
-      <view class="field-label">种草截图（识别后即刻删除原图）</view>
       <view class="image-picker" bindtap="onChooseImage">
         <image wx:if="{{imagePath}}" class="picked-image" src="{{imagePath}}" mode="aspectFill" />
         <view wx:else class="picker-placeholder">
@@ -23,17 +32,13 @@
     </block>
 
     <block wx:elif="{{mode === 'text'}}">
-      <view class="field-label">种草文案 / 聊天记录</view>
       <textarea class="input share-input" placeholder="粘贴小红书笔记、群聊安利或探店文字，例如：周末去吃xx火锅，吊龙和炸腐竹必点…" bindinput="onTextInput" maxlength="4000" />
     </block>
 
     <block wx:else>
-      <view class="field-label">分享文案或链接</view>
       <textarea class="input share-input" placeholder="粘贴美团、大众点评或高德的分享文案或链接" bindinput="onUrlInput" maxlength="2000" />
     </block>
 
-    <view class="field-label">城市（自动定位，可修改）</view>
-    <input class="input" placeholder="有助于精准匹配分店" value="{{city}}" bindinput="onCityInput" />
     <button class="btn-primary cta" loading="{{status === 'importing'}}" disabled="{{status === 'importing'}}" bindtap="onImport">
       {{mode === 'image' ? '识别截图中的餐厅' : mode === 'text' ? '提取种草餐厅' : '解析链接'}}
     </button>
@@ -71,9 +76,15 @@
     </view>
 
     <view class="section-head">
-      <text class="section-title">选择要加入的分店</text>
+      <text class="section-title">选择要加入的分店（{{branches.length}} 家）</text>
     </view>
     <branch-picker items="{{branches}}" selected-poi-ids="{{selectedPoiIds}}" bind:change="onSelectionChange" />
-    <button class="btn-primary cta" disabled="{{selectedPoiIds.length === 0 || submitting}}" loading="{{submitting}}" bindtap="onAddSelected">加入已选分店（{{selectedPoiIds.length}}）</button>
+  </view>
+
+  <view wx:if="{{status === 'matched'}}" class="sticky-bar import-sticky">
+    <view class="sticky-meta">
+      <text class="sticky-count">已选 {{selectedPoiIds.length}} 家</text>
+    </view>
+    <button class="btn-primary sticky-confirm" disabled="{{selectedPoiIds.length === 0 || submitting}}" loading="{{submitting}}" bindtap="onAddSelected">加入想吃（{{selectedPoiIds.length}}）</button>
   </view>
 </view>

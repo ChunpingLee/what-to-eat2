@@ -17,6 +17,7 @@ import {
 } from '../../services/cloud'
 import { buildShareDetailPath, validateSharePoiId } from '../../shared/share'
 import { readTheme, syncPageTheme, type ThemeId } from '../../services/theme'
+import { categoryEmoji } from '../home/controller'
 
 export interface ShareOptions { v: 1; poiId: string }
 
@@ -100,6 +101,7 @@ interface DetailData {
   theme: ThemeId
   status: DetailStatus
   place?: Place
+  coverEmoji: string
   categoriesText: string
   adding: boolean
   favoriteAdded: boolean
@@ -130,6 +132,7 @@ interface PlaceDetailPage {
   onShow(): void
   applyFavoriteMeta(meta?: FavoriteMeta): void
   onOpenLocation(): void
+  onCallPhone(): void
   onAddFavorite(): Promise<void>
   onMoodSelect(event: MoodEvent): void
   onDishesInput(event: InputEvent): void
@@ -172,6 +175,7 @@ if (typeof Page === 'function') {
     data: {
       theme: readTheme(),
       status: 'loading',
+      coverEmoji: '🍽️',
       categoriesText: '',
       adding: false,
       favoriteAdded: false,
@@ -194,11 +198,21 @@ if (typeof Page === 'function') {
         return
       }
       void controller.load(payload).then(place => {
-        this.setData({ status: 'ready', place, categoriesText: place.categories?.join('、') || '', errorMessage: '' })
+        this.setData({
+          status: 'ready',
+          place,
+          coverEmoji: categoryEmoji(place),
+          categoriesText: place.categories?.join('、') || '',
+          errorMessage: '',
+        })
         void controller.loadMyFavorite().then(meta => this.applyFavoriteMeta(meta)).catch(() => undefined)
         void controller.fusePlace().then(fused => {
           if (fused) {
-            this.setData({ place: fused, categoriesText: fused.categories?.join('、') || '' })
+            this.setData({
+              place: fused,
+              coverEmoji: categoryEmoji(fused),
+              categoriesText: fused.categories?.join('、') || '',
+            })
           }
         }).catch(() => undefined)
         if (!place.enrichment) {
@@ -240,6 +254,14 @@ if (typeof Page === 'function') {
         address: place.address || '',
         scale: 17,
       })
+    },
+
+    onCallPhone(this: PlaceDetailPage) {
+      const raw = this.data.place?.phone
+      if (!raw) return
+      const phoneNumber = raw.split(/[;；,\s]+/).map(item => item.trim()).find(Boolean)
+      if (!phoneNumber) return
+      wx.makePhoneCall({ phoneNumber, fail: () => undefined })
     },
 
     async onAddFavorite(this: PlaceDetailPage) {

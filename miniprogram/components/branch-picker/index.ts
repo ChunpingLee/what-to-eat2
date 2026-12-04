@@ -24,17 +24,33 @@ export interface BranchItem {
   address?: string
   businessArea?: string
   distanceMeters: number
+  distanceLabel?: string
+  subtitle?: string
   status?: 'created' | 'existing' | 'failed'
   failureCode?: string
   selected?: boolean
   disabled?: boolean
 }
 
+export function formatBranchDistance(meters: number): string {
+  if (!Number.isFinite(meters) || meters <= 0) return ''
+  if (meters < 1_000) return `${Math.round(meters)} 米`
+  const km = meters / 1_000
+  return km >= 10 ? `${Math.round(km)} 公里` : `${km.toFixed(1).replace(/\.0$/, '')} 公里`
+}
+
 export function prepareBranchItems(items: readonly BranchItem[], selectedPoiIds: readonly string[]): BranchItem[] {
   const selected = new Set(selectedPoiIds)
   return items.map(item => {
     const disabled = item.status === 'created' || item.status === 'existing'
-    return { ...item, selected: !disabled && selected.has(item.poiId), disabled }
+    const subtitleParts = [item.businessArea, item.address].filter((v): v is string => Boolean(v && v.trim()))
+    return {
+      ...item,
+      selected: !disabled && selected.has(item.poiId),
+      disabled,
+      distanceLabel: formatBranchDistance(item.distanceMeters),
+      subtitle: subtitleParts.join(' · '),
+    }
   })
 }
 
@@ -71,6 +87,9 @@ interface BranchPickerComponent {
 
 if (typeof Component === 'function') {
   Component<BranchPickerComponent>({
+    options: {
+      styleIsolation: 'apply-shared',
+    },
     properties: {
       items: { type: Array, value: [] },
       selectedPoiIds: { type: Array, value: [] },

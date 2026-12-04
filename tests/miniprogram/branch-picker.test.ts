@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { applyBatchResult, createBranchPicker, prepareBranchItems } from '../../miniprogram/components/branch-picker/index'
+import {
+  applyBatchResult,
+  createBranchPicker,
+  formatBranchDistance,
+  prepareBranchItems,
+} from '../../miniprogram/components/branch-picker/index'
 
 describe('branch picker model', () => {
   it('allows multiple branches but never selects an existing favorite', () => {
@@ -45,13 +50,36 @@ describe('branch picker model', () => {
     ])
   })
 
-  it('precomputes selection and disabled state for the template', () => {
+  it('precomputes selection, disabled state, formatted distance, and compact subtitle for the template', () => {
+    expect(formatBranchDistance(0)).toBe('')
+    expect(formatBranchDistance(350)).toBe('350 米')
+    expect(formatBranchDistance(2_350)).toBe('2.4 公里')
+
     expect(prepareBranchItems([
-      { poiId: 'p1', name: '可选', distanceMeters: 100 },
-      { poiId: 'p2', name: '已加入', distanceMeters: 200, status: 'existing' },
+      { poiId: 'p1', name: '可选', distanceMeters: 100, businessArea: '海岸城', address: '文心五路' },
+      { poiId: 'p2', name: '已加入', distanceMeters: 2_350, status: 'existing' },
     ], ['p1', 'p2'])).toEqual([
-      { poiId: 'p1', name: '可选', distanceMeters: 100, selected: true, disabled: false },
-      { poiId: 'p2', name: '已加入', distanceMeters: 200, status: 'existing', selected: false, disabled: true },
+      {
+        poiId: 'p1',
+        name: '可选',
+        distanceMeters: 100,
+        businessArea: '海岸城',
+        address: '文心五路',
+        selected: true,
+        disabled: false,
+        distanceLabel: '100 米',
+        subtitle: '海岸城 · 文心五路',
+      },
+      {
+        poiId: 'p2',
+        name: '已加入',
+        distanceMeters: 2_350,
+        status: 'existing',
+        selected: false,
+        disabled: true,
+        distanceLabel: '2.4 公里',
+        subtitle: '',
+      },
     ])
   })
 })

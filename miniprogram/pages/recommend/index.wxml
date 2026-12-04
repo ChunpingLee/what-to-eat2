@@ -1,14 +1,16 @@
 <view class="page theme-{{theme}}">
   <view class="header">
     <view class="header-row">
-      <view class="headline">帮你挑</view>
+      <view class="headline-group">
+        <view class="headline">帮你挑</view>
+        <text class="headline-tag">附近推荐</text>
+      </view>
       <view class="loc-pill">
         <button class="loc-btn" disabled="{{status === 'loading'}}" bindtap="onRecommend">📍 {{locationSource === 'manual' ? '已选地点' : '当前位置'}}</button>
         <view class="loc-sep"></view>
         <button class="loc-switch" disabled="{{status === 'loading'}}" bindtap="onManualLocation">换地点</button>
       </view>
     </view>
-    <view class="subtitle">附近推荐 · 10 秒帮你拍板，每条都有透明推荐理由。</view>
   </view>
 
   <scroll-view class="scene-scroll" scroll-x enable-flex>
@@ -49,17 +51,22 @@
     </button>
   </view>
 
-  <view wx:if="{{pickedItem}}" class="card picked-card">
-    <view class="picked-badge">✨ 就决定吃这家了</view>
-    <view class="picked-name">{{pickedItem.place.name}}</view>
-    <view class="picked-meta">{{pickedItem.metaText}}<text wx:if="{{pickedItem.costText}}"> · {{pickedItem.costText}}</text></view>
-    <view wx:if="{{pickedItem.oneLiner}}" class="picked-liner">{{pickedItem.oneLiner}}</view>
-    <view wx:if="{{pickedItem.signatureDishes.length}}" class="enrich-chips">
-      <text wx:for="{{pickedItem.signatureDishes}}" wx:for-item="dish" wx:key="*this" class="dish-chip">{{dish}}</text>
-    </view>
-    <view class="picked-actions">
-      <button class="btn-primary picked-go" data-latitude="{{pickedItem.place.location.latitude}}" data-longitude="{{pickedItem.place.location.longitude}}" data-name="{{pickedItem.place.name}}" data-address="{{pickedItem.place.address || ''}}" bindtap="onOpenLocation">立刻出发</button>
-      <button class="btn-ghost picked-reroll" bindtap="onPickRandom">再抽一家</button>
+  <view wx:if="{{pickedItem}}" class="pick-mask" catchtap="onClosePicked">
+    <view class="card picked-modal" catchtap="onStopPropagation">
+      <view class="picked-head">
+        <view class="picked-badge">✨ 就决定吃这家了</view>
+        <button class="picked-close" bindtap="onClosePicked">✕</button>
+      </view>
+      <view class="picked-name">{{pickedItem.place.name}}</view>
+      <view class="picked-meta">{{pickedItem.metaText}}<text wx:if="{{pickedItem.costText}}"> · {{pickedItem.costText}}</text></view>
+      <view wx:if="{{pickedItem.oneLiner}}" class="picked-liner">{{pickedItem.oneLiner}}</view>
+      <view wx:if="{{pickedItem.signatureDishes.length}}" class="enrich-chips">
+        <text wx:for="{{pickedItem.signatureDishes}}" wx:for-item="dish" wx:key="*this" class="dish-chip">{{dish}}</text>
+      </view>
+      <view class="picked-actions">
+        <button class="btn-primary picked-go" data-latitude="{{pickedItem.place.location.latitude}}" data-longitude="{{pickedItem.place.location.longitude}}" data-name="{{pickedItem.place.name}}" data-address="{{pickedItem.place.address || ''}}" bindtap="onOpenLocation">立刻出发</button>
+        <button class="btn-ghost picked-reroll" bindtap="onPickRandom">再抽一家</button>
+      </view>
     </view>
   </view>
 
@@ -119,30 +126,11 @@
         </view>
       </view>
 
-      <view wx:if="{{item.walkText || item.driveText}}" class="top1-travel">
+      <view wx:if="{{item.walkText || item.driveText || item.proximityLabel || item.ratingLabel}}" class="top1-metrics">
+        <text wx:if="{{item.proximityLabel}}" class="top1-metric-chip">{{item.proximityLabel}}</text>
+        <text wx:if="{{item.ratingLabel}}" class="top1-metric-chip">★ {{item.ratingLabel}}</text>
         <text wx:if="{{item.walkText}}" class="travel-chip top1-travel-chip">{{item.walkText}}</text>
         <text wx:if="{{item.driveText}}" class="travel-chip top1-travel-chip">{{item.driveText}}</text>
-      </view>
-
-      <view class="bars">
-        <view wx:if="{{item.proximityLabel}}" class="bar-row">
-          <view class="bar-caption">
-            <text>{{item.proximityLabel}}</text>
-            <text wx:if="{{item.proximity !== undefined}}" class="bar-value">{{item.proximity}}%</text>
-          </view>
-          <view class="bar-track">
-            <view class="bar-fill" style="width: {{item.proximity || 0}}%"></view>
-          </view>
-        </view>
-        <view wx:if="{{item.ratingLabel}}" class="bar-row">
-          <view class="bar-caption">
-            <text>{{item.ratingLabel}}</text>
-            <text class="bar-value">{{item.rating}}%</text>
-          </view>
-          <view class="bar-track">
-            <view class="bar-fill bar-fill-soft" style="width: {{item.rating}}%"></view>
-          </view>
-        </view>
       </view>
 
       <view class="top1-reasons">

@@ -68,6 +68,19 @@ export function categoryEmoji(place: Place): string {
   return '🍽️'
 }
 
+export const HOME_RADIUS_OPTIONS = [0, 1_000, 3_000, 5_000, 10_000] as const
+
+export function formatHomeRadiusLabel(radiusMeters: number): string {
+  if (radiusMeters <= 0) return '全部范围'
+  return `${radiusMeters / 1_000}km内`
+}
+
+export function cycleHomeRadius(currentMeters: number): number {
+  const idx = HOME_RADIUS_OPTIONS.indexOf(currentMeters as (typeof HOME_RADIUS_OPTIONS)[number])
+  if (idx < 0) return HOME_RADIUS_OPTIONS[0]
+  return HOME_RADIUS_OPTIONS[(idx + 1) % HOME_RADIUS_OPTIONS.length]
+}
+
 export function formatDistanceLabel(meters: number): string {
   if (meters < 1_000) return `${Math.round(meters)} 米`
   const km = meters / 1_000

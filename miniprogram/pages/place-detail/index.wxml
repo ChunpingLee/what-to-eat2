@@ -12,6 +12,10 @@
         <image class="photo" src="{{item}}" mode="aspectFill" />
       </swiper-item>
     </swiper>
+    <view wx:else class="cover-fallback">
+      <text class="cover-emoji">{{coverEmoji}}</text>
+      <text class="cover-label">{{categoriesText || '美食门店档案'}}</text>
+    </view>
 
     <view class="hero">
       <view class="hero-tag">餐厅详情</view>
@@ -38,17 +42,6 @@
       <text class="cat" wx:for="{{place.categories}}" wx:key="*this">{{item}}</text>
     </view>
 
-    <view wx:if="{{place.openingHours || place.phone}}" class="card info-extra">
-      <view wx:if="{{place.openingHours}}" class="info-extra-row">
-        <text class="info-extra-label">营业时间</text>
-        <text class="info-extra-val">{{place.openingHours}}</text>
-      </view>
-      <view wx:if="{{place.phone}}" class="info-extra-row">
-        <text class="info-extra-label">联系电话</text>
-        <text class="info-extra-val">{{place.phone}}</text>
-      </view>
-    </view>
-
     <view wx:if="{{place.enrichment}}" class="card enrich-card">
       <view class="enrich-head">
         <view class="enrich-title">门店亮点与推荐菜</view>
@@ -64,18 +57,27 @@
       </view>
     </view>
 
-    <view class="actions">
-      <button class="btn-primary" bindtap="onOpenLocation">🗺 打开地图导航</button>
-      <button class="btn-ghost" loading="{{adding}}" disabled="{{adding || favoriteAdded}}" bindtap="onAddFavorite">
-        {{favoriteAdded ? '✓ 已加入想吃' : '🤍 加入想吃'}}
-      </button>
-      <button class="share-btn" open-type="share">分享这家店给朋友</button>
+    <view wx:if="{{place.openingHours || place.phone}}" class="card info-extra">
+      <view wx:if="{{place.openingHours}}" class="info-extra-row">
+        <text class="info-extra-label">营业时间</text>
+        <text class="info-extra-val">{{place.openingHours}}</text>
+      </view>
+      <view wx:if="{{place.phone}}" class="info-extra-row">
+        <text class="info-extra-label">联系电话</text>
+        <button class="info-phone-btn" bindtap="onCallPhone">
+          <text>{{place.phone}}</text>
+          <text class="info-phone-call">拨打 ›</text>
+        </button>
+      </view>
     </view>
 
     <view wx:if="{{favoriteAdded}}" class="card notes-card">
       <view class="notes-head">
         <view class="notes-title">我的美食笔记</view>
-        <view class="notes-privacy">仅自己可见</view>
+        <view class="notes-head-right">
+          <text class="notes-privacy">仅自己可见</text>
+          <button class="remove-link" loading="{{removing}}" disabled="{{removing}}" bindtap="onRemoveFavorite">移出清单</button>
+        </view>
       </view>
 
       <view class="mood-chips">
@@ -90,9 +92,20 @@
 
       <button class="btn-primary note-save" loading="{{savingNote}}" disabled="{{savingNote}}" bindtap="onSaveNote">保存笔记</button>
       <view wx:if="{{saveFeedback}}" class="notice note-saved">{{saveFeedback}}</view>
-      <button class="remove-fav-btn" loading="{{removing}}" disabled="{{removing}}" bindtap="onRemoveFavorite">移出想吃清单</button>
     </view>
 
     <view wx:if="{{errorMessage}}" class="error">{{errorMessage}}</view>
+  </view>
+
+  <view wx:if="{{status === 'ready' && place}}" class="sticky-bar detail-sticky">
+    <button class="sticky-icon-btn {{favoriteAdded ? 'on' : ''}}" loading="{{adding}}" disabled="{{adding || favoriteAdded}}" bindtap="onAddFavorite">
+      <text class="sticky-ico">{{favoriteAdded ? '❤️' : '🤍'}}</text>
+      <text class="sticky-lbl">{{favoriteAdded ? '已收藏' : '想吃'}}</text>
+    </button>
+    <button class="sticky-icon-btn" open-type="share">
+      <text class="sticky-ico">↗</text>
+      <text class="sticky-lbl">分享</text>
+    </button>
+    <button class="btn-primary sticky-nav-btn" bindtap="onOpenLocation">🗺 导航去吃</button>
   </view>
 </view>

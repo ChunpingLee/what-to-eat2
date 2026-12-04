@@ -18,6 +18,7 @@ interface PlaceSearchData {
   theme: ThemeId
   keywords: string
   city: string
+  cityEditorOpen: boolean
   status: SearchStatus
   branches: BranchItem[]
   selectedPoiIds: string[]
@@ -38,6 +39,8 @@ interface PlaceSearchPage {
   onShow(): void
   onKeywordInput(event: InputEvent): void
   onCityInput(event: InputEvent): void
+  onToggleCityEditor(): void
+  onCityCommit(): void
   onSearch(): void
   onManualLocation(): void
   beginSearch(intent: number, locate: () => Promise<GeoPoint>): void
@@ -146,7 +149,7 @@ if (typeof Page === 'function') {
   Page<PlaceSearchPage>({
     data: {
       theme: readTheme(),
-      keywords: '', city: '', status: 'idle', branches: [], selectedPoiIds: [],
+      keywords: '', city: '', cityEditorOpen: false, status: 'idle', branches: [], selectedPoiIds: [],
       submitting: false, errorMessage: '', stale: false,
     },
 
@@ -184,12 +187,27 @@ if (typeof Page === 'function') {
       this.values!.city = textValue(event.detail.value)
     },
 
+    onToggleCityEditor(this: PlaceSearchPage) {
+      this.setData({
+        cityEditorOpen: !this.data.cityEditorOpen,
+        city: this.values!.city.trim(),
+      })
+    },
+
+    onCityCommit(this: PlaceSearchPage) {
+      this.setData({
+        city: this.values!.city.trim(),
+        cityEditorOpen: false,
+      })
+    },
+
     onSearch(this: PlaceSearchPage) {
       const intent = controller.beginIntent()
       if (!this.values!.keywords.trim()) {
         this.setData({ status: 'error', errorMessage: '请填写餐厅名称' })
         return
       }
+      this.setData({ city: this.values!.city.trim(), cityEditorOpen: false })
       this.beginSearch(intent, getCurrentLocation)
     },
 

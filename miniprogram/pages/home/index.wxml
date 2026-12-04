@@ -1,13 +1,14 @@
 <view class="page theme-{{theme}}">
   <view class="header">
-    <view class="header-text">
-      <view class="greeting">今天</view>
-      <view class="headline">最想吃点啥？</view>
+    <view class="headline">想吃</view>
+    <view class="header-actions">
+      <navigator url="/pages/import/index" class="header-pill" aria-label="粘贴分享链接导入">
+        <text>🔗 导入</text>
+      </navigator>
+      <button class="header-pill {{viewMode === 'map' ? 'active' : ''}}" data-mode="{{viewMode === 'map' ? 'list' : 'map'}}" bindtap="onViewModeChange">
+        {{viewMode === 'map' ? '☰ 列表' : '🗺 地图'}}
+      </button>
     </view>
-    <navigator url="/pages/import/index" class="import-btn" aria-label="粘贴分享链接导入">
-      <text class="import-icon">🔗</text>
-      <text>导入</text>
-    </navigator>
   </view>
 
   <navigator url="/pages/place-search/index" class="search-bar">
@@ -16,27 +17,35 @@
     <text class="entry-arrow">›</text>
   </navigator>
 
-    <view class="toolbar">
-      <view class="toolbar-head">
-        <view class="toolbar-label">附近范围</view>
-        <view class="view-switch">
-          <button class="view-pill {{viewMode === 'list' ? 'active' : ''}}" data-mode="list" bindtap="onViewModeChange">列表</button>
-          <button class="view-pill {{viewMode === 'map' ? 'active' : ''}}" data-mode="map" bindtap="onViewModeChange">地图</button>
-        </view>
-      </view>
-      <view class="seg">
-        <button wx:for="{{radiusOptions}}" wx:key="*this" class="seg-item {{radiusMeters === item * 1000 ? 'active' : ''}}" data-radius="{{item}}" bindtap="onRadiusChange">{{item === 0 ? '全部' : item + 'km'}}</button>
-      </view>
-      <view class="filter-chips">
-        <button wx:for="{{filterOptions}}" wx:key="value" class="filter-pill {{statusFilter === item.value ? 'active' : ''}}" data-filter="{{item.value}}" bindtap="onFilterChange">{{item.label}}</button>
-      </view>
-      <view class="privacy">仅在查看附近收藏时使用当前位置，不保存轨迹。</view>
+  <scroll-view class="filter-strip" scroll-x enable-flex>
+    <view class="filter-strip-row">
+      <button class="strip-pill strip-radius {{radiusMeters > 0 ? 'active' : ''}}" bindtap="onCycleRadius">
+        <text>{{radiusLabel}} ▾</text>
+      </button>
+      <view class="strip-sep"></view>
+      <button class="strip-pill {{statusFilter === 'all' ? 'active' : ''}}" data-filter="all" bindtap="onFilterChange">
+        <text>全部</text>
+        <text wx:if="{{counts.all > 0}}" class="strip-count">{{counts.all}}</text>
+      </button>
+      <button class="strip-pill {{statusFilter === 'want' ? 'active' : ''}}" data-filter="want" bindtap="onFilterChange">
+        <text>想去吃</text>
+        <text wx:if="{{counts.want > 0}}" class="strip-count">{{counts.want}}</text>
+      </button>
+      <button class="strip-pill {{statusFilter === 'love' ? 'active' : ''}}" data-filter="love" bindtap="onFilterChange">
+        <text>红榜</text>
+        <text wx:if="{{counts.love > 0}}" class="strip-count">{{counts.love}}</text>
+      </button>
+      <button class="strip-pill {{statusFilter === 'avoid' ? 'active' : ''}}" data-filter="avoid" bindtap="onFilterChange">
+        <text>避雷</text>
+        <text wx:if="{{counts.avoid > 0}}" class="strip-count">{{counts.avoid}}</text>
+      </button>
     </view>
+  </scroll-view>
 
   <view wx:if="{{status === 'locationRequired'}}" class="locate-card">
     <view class="locate-emoji">📍</view>
     <view class="locate-title">需要地点才能按距离排队</view>
-    <view class="locate-sub">允许定位，或手动选一个位置。</view>
+    <view class="locate-sub">仅用于按距离排序附近收藏，不保存移动轨迹。</view>
     <button class="btn-primary" bindtap="requestCurrentLocation">允许定位</button>
     <button class="btn-ghost locate-ghost" bindtap="onManualLocation">手动选择地点</button>
   </view>
@@ -175,5 +184,6 @@
       </view>
       <view class="entry-arrow">›</view>
     </navigator>
+    <view class="privacy-foot">仅在查看附近收藏时使用当前位置，不保存轨迹。</view>
   </view>
 </view>

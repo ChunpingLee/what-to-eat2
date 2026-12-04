@@ -1,165 +1,136 @@
 /* ---------- 头部 ---------- */
 .header {
-  padding: 24rpx 8rpx 28rpx;
+  padding: 8rpx 4rpx 18rpx;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 20rpx;
-}
-
-.greeting {
-  font-size: 26rpx;
-  color: var(--sub);
-  letter-spacing: 4rpx;
+  gap: 16rpx;
 }
 
 .headline {
-  margin-top: 8rpx;
-  font-size: 56rpx;
+  font-size: 48rpx;
   font-weight: 700;
   color: var(--title);
   letter-spacing: 2rpx;
 }
 
-/* 右上角链接导入 */
-.import-btn {
-  flex-shrink: 0;
+.header-actions {
   display: flex;
   align-items: center;
-  gap: 8rpx;
-  padding: 14rpx 26rpx;
-  border-radius: 999rpx;
-  background: var(--tag-bg);
-  color: var(--tag-text);
-  font-size: 24rpx;
-  font-weight: 600;
+  gap: 12rpx;
+  flex-shrink: 0;
 }
 
-.import-icon {
-  font-size: 26rpx;
-  line-height: 1;
+.header-pill {
+  height: 62rpx;
+  padding: 0 22rpx;
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--title);
+  border: var(--border-w) solid var(--line);
+  font-size: 24rpx;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow);
+}
+
+.header-pill.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-text);
+}
+
+.theme-popzine .header-pill.active {
+  border-color: #1E1916;
 }
 
 /* ---------- 搜索条 ---------- */
 .search-bar {
   display: flex;
   align-items: center;
-  gap: 16rpx;
-  height: 96rpx;
-  padding: 0 32rpx;
-  border-radius: 999rpx;
+  gap: 14rpx;
+  height: 82rpx;
+  padding: 0 28rpx;
+  border-radius: var(--radius-pill);
   background: var(--card);
+  border: var(--border-w) solid var(--line);
   box-shadow: var(--shadow);
 }
 
 .search-icon {
-  font-size: 34rpx;
+  font-size: 30rpx;
   line-height: 1;
 }
 
 .search-text {
   flex: 1;
-  font-size: 28rpx;
+  font-size: 26rpx;
   color: var(--sub2);
 }
 
 .entry-arrow {
-  font-size: 40rpx;
+  font-size: 36rpx;
   color: var(--sub2);
   line-height: 1;
 }
 
-/* ---------- 范围选择 ---------- */
-.toolbar {
-  margin-top: 32rpx;
+/* ---------- 单行范围 + 计数筛选条 ---------- */
+.filter-strip {
+  margin-top: 18rpx;
+  white-space: nowrap;
 }
 
-.toolbar-head {
+.filter-strip-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16rpx;
+  gap: 10rpx;
+  padding: 4rpx 0 8rpx;
 }
 
-.toolbar-label {
-  font-size: 24rpx;
+.strip-sep {
+  flex-shrink: 0;
+  width: 2rpx;
+  height: 30rpx;
+  background: var(--line);
+  margin: 0 4rpx;
+}
+
+.strip-pill {
+  flex-shrink: 0;
+  height: 58rpx;
+  padding: 0 20rpx;
+  border-radius: var(--radius-pill);
+  background: var(--card);
   color: var(--sub);
-}
-
-.view-switch {
-  display: flex;
+  border: var(--border-w) solid var(--line);
+  font-size: 24rpx;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
   gap: 8rpx;
-  padding: 6rpx;
-  border-radius: 999rpx;
-  background: var(--seg-bg);
 }
 
-.view-pill {
-  padding: 8rpx 22rpx;
-  border-radius: 999rpx;
-  font-size: 22rpx;
-  color: var(--sub);
+.strip-radius {
+  background: var(--tag-bg);
+  color: var(--tag-text);
 }
 
-.view-pill.active {
-  background: var(--card);
-  color: var(--primary);
-  font-weight: 700;
-  box-shadow: 0 2rpx 8rpx rgba(61, 43, 34, 0.08);
-}
-
-.filter-chips {
-  margin-top: 16rpx;
-  display: flex;
-  gap: 12rpx;
-  flex-wrap: wrap;
-}
-
-.filter-pill {
-  padding: 10rpx 24rpx;
-  border-radius: 999rpx;
-  font-size: 24rpx;
-  color: var(--sub);
-  background: var(--card);
-  border: 2rpx solid var(--line);
-}
-
-.filter-pill.active {
+.strip-pill.active {
   background: var(--primary);
   border-color: var(--primary);
-  color: #FFFFFF;
-  font-weight: 600;
+  color: var(--primary-text);
+  box-shadow: var(--shadow-btn);
 }
 
-.seg {
-  display: flex;
-  padding: 8rpx;
-  border-radius: 999rpx;
-  background: var(--seg-bg);
+.theme-popzine .strip-pill.active {
+  border-color: #1E1916;
 }
 
-.seg-item {
-  flex: 1;
-  height: 64rpx;
-  line-height: 64rpx;
-  border-radius: 999rpx;
-  font-size: 26rpx;
-  color: var(--sub);
-  text-align: center;
-}
-
-.seg-item.active {
-  background: var(--card);
-  color: var(--primary);
-  font-weight: 700;
-  box-shadow: 0 4rpx 12rpx rgba(61, 43, 34, 0.08);
-}
-
-.privacy {
-  margin-top: 16rpx;
-  font-size: 22rpx;
-  color: var(--sub2);
-  line-height: 1.5;
+.strip-count {
+  font-size: 20rpx;
+  opacity: 0.85;
 }
 
 /* ---------- 定位引导 ---------- */
@@ -554,23 +525,26 @@
 
 /* ---------- 地图模式 ---------- */
 .map-wrap {
-  margin-top: 28rpx;
-  border-radius: 28rpx;
+  margin-top: 20rpx;
+  border-radius: var(--radius-card);
   overflow: hidden;
+  border: var(--border-w) solid var(--line);
   box-shadow: var(--shadow);
 }
 
 .home-map {
   width: 100%;
-  height: 540rpx;
+  height: 60vh;
+  min-height: 620rpx;
 }
 
 .map-card {
-  margin-top: 20rpx;
-  padding: 28rpx;
-  border-radius: 24rpx;
+  margin-top: 16rpx;
+  padding: 26rpx 28rpx;
+  border-radius: var(--radius-card);
   background: var(--card);
-  box-shadow: var(--shadow);
+  border: var(--border-w) solid var(--line);
+  box-shadow: var(--shadow-lift);
 }
 
 .map-card-head {
@@ -718,4 +692,11 @@
   margin-top: 4rpx;
   font-size: 24rpx;
   color: var(--sub);
+}
+
+.privacy-foot {
+  margin-top: 24rpx;
+  text-align: center;
+  font-size: 20rpx;
+  color: var(--sub2);
 }

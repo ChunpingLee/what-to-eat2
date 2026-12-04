@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createHomeController, type HomeFavorite } from '../../miniprogram/pages/home/controller'
+import {
+  createHomeController,
+  cycleHomeRadius,
+  formatHomeRadiusLabel,
+  type HomeFavorite,
+} from '../../miniprogram/pages/home/controller'
 import {
   HOME_SNAPSHOT_STORAGE_KEY,
   HOME_SNAPSHOT_TTL_MS,
@@ -167,5 +172,16 @@ describe('home lightweight local snapshot cache', () => {
     saveHomeSnapshot({ radiusMeters: 0, statusFilter: 'all', items: [sampleItem], counts }, store, 1_000)
     clearHomeSnapshot(store)
     expect(store.map.has(HOME_SNAPSHOT_STORAGE_KEY)).toBe(false)
+  })
+
+  it('formats and cycles single-pill home radius presets', () => {
+    expect(formatHomeRadiusLabel(0)).toBe('全部范围')
+    expect(formatHomeRadiusLabel(3_000)).toBe('3km内')
+
+    expect(cycleHomeRadius(0)).toBe(1_000)
+    expect(cycleHomeRadius(1_000)).toBe(3_000)
+    expect(cycleHomeRadius(3_000)).toBe(5_000)
+    expect(cycleHomeRadius(5_000)).toBe(10_000)
+    expect(cycleHomeRadius(10_000)).toBe(0)
   })
 })

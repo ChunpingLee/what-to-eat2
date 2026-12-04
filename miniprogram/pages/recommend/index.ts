@@ -150,6 +150,7 @@ interface RecommendationPage {
   onManualLocation(): void
   onWidenRadius(): void
   onPickRandom(): void
+  onClosePicked(): void
   onNextBatch(): void
   onDismissItem(event: DatasetEvent): void
   enrichTopPlaces(items: DisplayItem[], intent: number): void
@@ -656,7 +657,7 @@ if (typeof Page === 'function') {
 
     onShow(this: RecommendationPage) {
       const theme = syncPageTheme(this)
-      this.getTabBar?.()?.setData({ selected: 1, hidden: this.data.filtersOpen, theme })
+      this.getTabBar?.()?.setData({ selected: 1, hidden: this.data.filtersOpen || Boolean(this.data.pickedItem), theme })
     },
 
     onHide(this: RecommendationPage) {
@@ -769,7 +770,7 @@ if (typeof Page === 'function') {
       }
       this.refreshFilterSummary()
       this.setData({ filtersOpen: open })
-      this.getTabBar?.()?.setData({ hidden: open })
+      this.getTabBar?.()?.setData({ hidden: open || Boolean(this.data.pickedItem) })
     },
 
     onToggleFilters(this: RecommendationPage) {
@@ -932,12 +933,19 @@ if (typeof Page === 'function') {
       const chosen = pickRandomItem(this.data.items, this.data.pickedItem?.poiId)
       if (!chosen) return
       this.setData({ pickedItem: chosen })
+      this.getTabBar?.()?.setData({ hidden: true })
       void pickRecommendation(chosen.poiId, this.data.scene).catch(() => undefined)
+    },
+
+    onClosePicked(this: RecommendationPage) {
+      this.setData({ pickedItem: undefined })
+      this.getTabBar?.()?.setData({ hidden: this.data.filtersOpen })
     },
 
     onNextBatch(this: RecommendationPage) {
       if (this.data.items.length > 3) {
         this.setData({ items: rotateBatchItems(this.data.items, 3), pickedItem: undefined })
+        this.getTabBar?.()?.setData({ hidden: this.data.filtersOpen })
         return
       }
       if (this.data.hasMore && !this.data.loadingMore) {
@@ -961,6 +969,9 @@ if (typeof Page === 'function') {
         status: nextStatus,
         drawerCtaText: buildDrawerCtaText(nextStatus, remaining.length, this.data.hasMore),
       })
+      if (!pickedItem) {
+        this.getTabBar?.()?.setData({ hidden: this.data.filtersOpen })
+      }
       void dismissRecommendation(poiId, this.data.scene).catch(() => undefined)
       if (remaining.length < 3 && this.data.hasMore && !this.data.loadingMore) {
         void this.loadMore()
@@ -1005,6 +1016,7 @@ if (typeof Page === 'function') {
         hasMore: false, loadingMore: false, loadMoreError: '', widenRadiusMeters: 0,
         drawerCtaText: buildDrawerCtaText('loading', 0, false),
       })
+      this.getTabBar?.()?.setData({ hidden: this.data.filtersOpen })
       if (force) {
         void this.runRecommendation(intent, input, locate, locationSource)
         return
