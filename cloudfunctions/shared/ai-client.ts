@@ -15,12 +15,17 @@ export class AiClientError extends Error {
   }
 }
 
+export type AiThinkingType = 'enabled' | 'disabled'
+export type AiReasoningEffort = 'low' | 'medium' | 'high' | 'max'
+
 export interface AiConfig {
   apiBase: string
   apiKey: string
   visionModel: string
   textModel: string
   dailyBudgetLimit: number
+  thinkingType?: AiThinkingType
+  reasoningEffort?: AiReasoningEffort
 }
 
 export type AiMessageContentPart =
@@ -40,18 +45,34 @@ export interface AiJsonClient {
   }): Promise<unknown>
 }
 
+function parseThinkingType(value: string | undefined): AiThinkingType | undefined {
+  const normalized = value?.trim().toLowerCase()
+  return normalized === 'enabled' || normalized === 'disabled' ? normalized : undefined
+}
+
+function parseReasoningEffort(value: string | undefined): AiReasoningEffort | undefined {
+  const normalized = value?.trim().toLowerCase()
+  return normalized === 'low' || normalized === 'medium' || normalized === 'high' || normalized === 'max'
+    ? normalized
+    : undefined
+}
+
 export function resolveAiConfig(env: Record<string, string | undefined> = process.env): AiConfig | undefined {
   const apiBase = env.AI_API_BASE?.trim().replace(/\/+$/, '')
   const apiKey = env.AI_API_KEY?.trim()
   if (!apiBase || !apiKey) return undefined
   const textModel = env.AI_TEXT_MODEL?.trim() || 'gpt-4o-mini'
   const visionModel = env.AI_VISION_MODEL?.trim() || textModel
+  const thinkingType = parseThinkingType(env.AI_THINKING)
+  const reasoningEffort = parseReasoningEffort(env.AI_REASONING_EFFORT)
   return {
     apiBase,
     apiKey,
     visionModel,
     textModel,
     dailyBudgetLimit: parseDailyBudgetLimit(env.AI_DAILY_BUDGET_LIMIT, 200),
+    ...(thinkingType ? { thinkingType } : {}),
+    ...(reasoningEffort ? { reasoningEffort } : {}),
   }
 }
 
@@ -108,12 +129,37 @@ function messageContentFromCompletion(body: unknown): string {
   throw new AiClientError('AI_UNAVAILABLE', 'Missing AI message content')
 }
 
+function completionFinishReason(body: unknown): string | undefined {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return undefined
+  const choices = (body as { choices?: unknown }).choices
+  if (!Array.isArray(choices) || choices.length === 0) return undefined
+  const reason = (choices[0] as { finish_reason?: unknown })?.finish_reason
+  return typeof reason === 'string' && reason ? reason : undefined
+}
+
+function extractProviderErrorCode(body: unknown): string | undefined {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return undefined
+  const record = body as Record<string, unknown>
+  const nested = typeof record.error === 'object' && record.error !== null && !Array.isArray(record.error)
+    ? (record.error as Record<string, unknown>).code
+    : undefined
+  const candidate = nested ?? record.code
+  if (typeof candidate === 'string') {
+    const trimmed = candidate.trim()
+    return trimmed ? trimmed.slice(0, 64) : undefined
+  }
+  if (typeof candidate === 'number' && Number.isFinite(candidate)) {
+    return String(candidate).slice(0, 64)
+  }
+  return undefined
+}
+
 export function createOpenAiCompatibleClient({
   config,
   postJson = createHttpsJsonPost(),
   timeoutMs = 15_000,
 }: {
-  config: Pick<AiConfig, 'apiBase' | 'apiKey'>
+  config: Pick<AiConfig, 'apiBase' | 'apiKey' | 'thinkingType' | 'reasoningEffort'>
   postJson?: JsonPost
   timeoutMs?: number
 }): AiJsonClient {
@@ -134,14 +180,37 @@ export function createOpenAiCompatibleClient({
             messages,
             temperature: 0.1,
             max_tokens: maxTokens,
+            ...(config.thinkingType ? { thinking: { type: config.thinkingType } } : {}),
+            ...(config.reasoningEffort ? { reasoning_effort: config.reasoningEffort } : {}),
           }),
           signal: controller.signal,
         })
         if (!response.ok) {
+          const errorBody = await response.json().catch(() => undefined)
+          const providerCode = extractProviderErrorCode(errorBody)
+          console.error({
+            event: 'AI_HTTP_FAILED',
+            statusCode: response.statusCode,
+            ...(providerCode ? { providerCode } : {}),
+            model,
+          })
           throw new AiClientError('AI_UNAVAILABLE', 'AI service temporarily unavailable')
         }
         const payload = await response.json()
-        return extractJsonPayload(messageContentFromCompletion(payload))
+        const finishReason = completionFinishReason(payload)
+        try {
+          return extractJsonPayload(messageContentFromCompletion(payload))
+        } catch (error) {
+          if (error instanceof AiClientError) {
+            console.error({
+              event: 'AI_COMPLETION_INVALID',
+              model,
+              ...(finishReason ? { finishReason } : {}),
+              message: error.message,
+            })
+          }
+          throw error
+        }
       } catch (error) {
         if (error instanceof AiClientError) throw error
         if (error instanceof Error && error.name === 'AbortError') {

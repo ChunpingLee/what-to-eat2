@@ -9,6 +9,10 @@ import {
   needsPlaceEnrichment,
   parsePlaceEnrichment,
 } from '../../cloudfunctions/shared/place-enrichment'
+import {
+  createCloudBasePublicPlaceStore,
+  publicPlaceDocumentId,
+} from '../../cloudfunctions/shared/public-places'
 import type { Place } from '../../src/domain/favorites'
 
 const center = { latitude: 31.23, longitude: 121.47 }
@@ -76,7 +80,7 @@ describe('place enrichment service and cache TTL', () => {
 })
 
 describe('place-enrich cloud function', () => {
-  it('enriches at most 3 unique places and persists updated records', async () => {
+  it('enriches at most 3 unique places in a single batched LLM request and persists updated records', async () => {
     const stored = new Map<string, Place>([
       ['p1', { poiId: 'p1', name: '门店1', location: center }],
       ['p2', { poiId: 'p2', name: '门店2', location: center }],
@@ -86,11 +90,64 @@ describe('place-enrich cloud function', () => {
     const upsertMany = vi.fn(async (items: Place[]) => {
       for (const item of items) stored.set(item.poiId, item)
     })
+    const consumeQuota = vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 50 })
     const completeJson = vi.fn().mockResolvedValue({
-      signatureDishes: ['招牌菜'],
-      flavorTags: ['鲜香'],
-      sceneTags: ['快吃'],
-      oneLiner: '口碑家常菜馆',
+      items: [
+        { poiId: 'p1', signatureDishes: ['招牌菜1'], flavorTags: ['鲜香'], sceneTags: ['快吃'], oneLiner: '口碑家常菜馆' },
+        { poiId: 'p2', signatureDishes: ['招牌菜2'], flavorTags: ['麻辣'], sceneTags: ['聚餐'], oneLiner: '川渝风味馆' },
+        { poiId: 'p3', signatureDishes: ['招牌菜3'], flavorTags: ['清甜'], sceneTags: ['一人食'], oneLiner: '粤式面点铺' },
+      ],
+    })
+    const handler = createPlaceEnrichHandler({
+      places: {
+        findPublicByPoiId: async id => stored.get(id),
+        upsertMany,
+      },
+      enricher: createPlaceEnricher({
+        getAiConfig: () => ({
+          apiBase: 'https://api.example.test/v1',
+          apiKey: 'secret',
+          visionModel: 'v1',
+          textModel: 't1',
+          dailyBudgetLimit: 50,
+        }),
+        consumeQuota,
+        createAiClient: () => ({ completeJson }),
+        now: () => 2_000_000_000,
+      }),
+      now: () => 2_000_000_000,
+    })
+
+    const result = await handler({ poiIds: ['p1', 'p1', 'p2', 'p3', 'p4'] })
+    expect(result.places.map(item => item.poiId)).toEqual(['p1', 'p2', 'p3'])
+    expect(completeJson).toHaveBeenCalledTimes(1)
+    expect(completeJson).toHaveBeenCalledWith(expect.objectContaining({ maxTokens: 1500 }))
+    expect(consumeQuota).toHaveBeenCalledTimes(1)
+    expect(upsertMany).toHaveBeenCalledTimes(1)
+    expect(stored.get('p1')?.enrichment?.signatureDishes).toEqual(['招牌菜1'])
+    expect(stored.get('p2')?.enrichment?.signatureDishes).toEqual(['招牌菜2'])
+    expect(stored.get('p3')?.enrichment?.signatureDishes).toEqual(['招牌菜3'])
+  })
+
+  it('uses single-place enrichment with maxTokens 1000 for 1 poiId and batches only un-enriched places when some are cached', async () => {
+    const nowMs = 2_000_000_000
+    const cachedEnrichment = {
+      signatureDishes: ['已缓存菜'],
+      flavorTags: ['鲜'],
+      sceneTags: [],
+      enrichedAt: new Date(nowMs - 1_000).toISOString(),
+    }
+    const stored = new Map<string, Place>([
+      ['p1', { poiId: 'p1', name: '门店1', location: center }],
+      ['p2', { poiId: 'p2', name: '门店2', location: center, enrichment: cachedEnrichment }],
+      ['p3', { poiId: 'p3', name: '门店3', location: center }],
+    ])
+    const upsertMany = vi.fn().mockResolvedValue(undefined)
+    const completeJson = vi.fn().mockResolvedValue({
+      signatureDishes: ['单店招牌'],
+      flavorTags: ['微辣'],
+      sceneTags: ['夜宵'],
+      oneLiner: '单店特点',
     })
     const handler = createPlaceEnrichHandler({
       places: {
@@ -107,16 +164,83 @@ describe('place-enrich cloud function', () => {
         }),
         consumeQuota: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 50 }),
         createAiClient: () => ({ completeJson }),
-        now: () => 2_000_000_000,
+        now: () => nowMs,
       }),
-      now: () => 2_000_000_000,
+      now: () => nowMs,
     })
 
-    const result = await handler({ poiIds: ['p1', 'p1', 'p2', 'p3', 'p4'] })
-    expect(result.places.map(item => item.poiId)).toEqual(['p1', 'p2', 'p3'])
-    expect(completeJson).toHaveBeenCalledTimes(3)
+    // Case 1: 1 un-enriched + 1 already-cached -> only 1 pending, runs single-place maxTokens 1000
+    const twoItems = await handler({ poiIds: ['p2', 'p1'] })
+    expect(twoItems.places.map(item => item.poiId)).toEqual(['p2', 'p1'])
+    expect(twoItems.places[0].enrichment).toEqual(cachedEnrichment)
+    expect(twoItems.places[1].enrichment?.signatureDishes).toEqual(['单店招牌'])
+    expect(completeJson).toHaveBeenCalledTimes(1)
+    expect(completeJson).toHaveBeenCalledWith(expect.objectContaining({ maxTokens: 1000 }))
     expect(upsertMany).toHaveBeenCalledTimes(1)
-    expect(stored.get('p1')?.enrichment?.signatureDishes).toEqual(['招牌菜'])
+    expect(upsertMany.mock.calls[0][0].map((p: Place) => p.poiId)).toEqual(['p1'])
+
+    // Case 2: 2 un-enriched + 1 already-cached -> batches only p1 and p3 in 1 LLM call, preserving ['p1', 'p2', 'p3'] order
+    completeJson.mockClear()
+    upsertMany.mockClear()
+    completeJson.mockResolvedValueOnce({
+      items: [
+        { poiId: 'p3', signatureDishes: ['第三家'], flavorTags: [], sceneTags: [] },
+        { poiId: 'p1', signatureDishes: ['第一家'], flavorTags: [], sceneTags: [] },
+      ],
+    })
+    const threeItems = await handler({ poiIds: ['p1', 'p2', 'p3'] })
+    expect(threeItems.places.map(item => item.poiId)).toEqual(['p1', 'p2', 'p3'])
+    expect(threeItems.places[0].enrichment?.signatureDishes).toEqual(['第一家'])
+    expect(threeItems.places[1].enrichment).toEqual(cachedEnrichment)
+    expect(threeItems.places[2].enrichment?.signatureDishes).toEqual(['第三家'])
+    expect(completeJson).toHaveBeenCalledTimes(1)
+    expect(completeJson).toHaveBeenCalledWith(expect.objectContaining({ maxTokens: 1500 }))
+    expect(upsertMany.mock.calls[0][0].map((p: Place) => p.poiId)).toEqual(['p1', 'p3'])
+  })
+
+  it('replaces expired enrichment when incoming upsert supplies fresh enrichment and preserves existing otherwise', async () => {
+    const store = new Map<string, Record<string, unknown>>([
+      [publicPlaceDocumentId('p1'), {
+        poiId: 'p1',
+        name: '门店1',
+        location: center,
+        enrichment: {
+          signatureDishes: ['旧招牌'],
+          flavorTags: ['微辣'],
+          sceneTags: [],
+          oneLiner: '旧特点',
+          enrichedAt: '2026-01-01T00:00:00.000Z',
+        },
+      }],
+    ])
+    const database = {
+      collection: () => ({
+        doc: (id: string) => ({
+          get: async () => ({ data: store.get(id) }),
+          set: async (body: unknown) => { store.set(id, body as Record<string, unknown>) },
+        }),
+        where: () => ({ limit: () => ({ get: async () => ({ data: [] }) }) }),
+      }),
+    }
+    const publicStore = createCloudBasePublicPlaceStore(database)
+
+    await publicStore.upsertMany([{ poiId: 'p1', name: '门店1', location: center }], '2026-12-01T00:00:00.000Z')
+    expect((store.get(publicPlaceDocumentId('p1'))?.enrichment as { oneLiner?: string })?.oneLiner).toBe('旧特点')
+
+    await publicStore.upsertMany([{
+      poiId: 'p1',
+      name: '门店1',
+      location: center,
+      enrichment: {
+        signatureDishes: ['新招牌'],
+        flavorTags: ['鲜香'],
+        sceneTags: ['聚餐'],
+        oneLiner: '新特点',
+        enrichedAt: '2026-12-04T00:00:00.000Z',
+      },
+    }], '2026-12-04T00:00:00.000Z')
+    expect((store.get(publicPlaceDocumentId('p1'))?.enrichment as { oneLiner?: string })?.oneLiner).toBe('新特点')
+    expect((store.get(publicPlaceDocumentId('p1'))?.enrichment as { signatureDishes?: string[] })?.signatureDishes).toEqual(['新招牌'])
   })
 
   it('ships a deployable CommonJS entrypoint', () => {

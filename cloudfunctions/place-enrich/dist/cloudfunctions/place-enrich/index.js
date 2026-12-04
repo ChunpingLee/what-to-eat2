@@ -29,25 +29,50 @@ function requestedPoiIds(event) {
     }
     return result;
 }
+function safeErrorCode(error) {
+    if (typeof error === 'object' && error !== null && typeof error.code === 'string') {
+        const code = error.code.trim();
+        if (code)
+            return code.slice(0, 64);
+    }
+    if (error instanceof Error && error.name)
+        return error.name.slice(0, 64);
+    return 'UNKNOWN';
+}
 function createPlaceEnrichHandler(deps) {
     const now = deps.now ?? Date.now;
     return async (event) => {
         const poiIds = requestedPoiIds(event);
         if (poiIds.length === 0)
             return { places: [] };
+        const foundPlaces = (await Promise.all(poiIds.map(async (poiId) => {
+            const found = (0, public_places_1.normalizedPublicPlace)(await deps.places.findPublicByPoiId(poiId));
+            if (!found) {
+                console.warn({ event: 'PLACE_ENRICH_NOT_FOUND', poiId });
+                return undefined;
+            }
+            return found;
+        }))).filter((place) => place !== undefined);
+        if (foundPlaces.length === 0)
+            return { places: [] };
+        const outcomes = deps.enricher.enrichMany
+            ? await deps.enricher.enrichMany(foundPlaces)
+            : await Promise.all(foundPlaces.map(place => deps.enricher.enrich(place)));
         const resolved = [];
         const toPersist = [];
-        for (const poiId of poiIds) {
-            const found = (0, public_places_1.normalizedPublicPlace)(await deps.places.findPublicByPoiId(poiId));
-            if (!found)
-                continue;
-            const outcome = await deps.enricher.enrich(found);
+        for (const outcome of outcomes) {
             resolved.push(outcome.place);
             if (outcome.updated)
                 toPersist.push(outcome.place);
         }
         if (toPersist.length > 0) {
-            await deps.places.upsertMany(toPersist, new Date(now()).toISOString()).catch(() => undefined);
+            await deps.places.upsertMany(toPersist, new Date(now()).toISOString()).catch(error => {
+                console.error({
+                    event: 'PLACE_ENRICH_PERSIST_FAILED',
+                    count: toPersist.length,
+                    errorCode: safeErrorCode(error),
+                });
+            });
         }
         return { places: resolved };
     };
@@ -56,10 +81,15 @@ function main(event, _context, injected) {
     const sdk = (0, cloudbase_sdk_1.selectCloudBaseSdk)(injected);
     const database = sdk.init({ env: sdk.SYMBOL_CURRENT_ENV }).database();
     const places = (0, public_places_1.createCloudBasePublicPlaceStore)(database);
+    let quotaChain = Promise.resolve();
     const enricher = (0, place_enrichment_1.createPlaceEnricher)({
         getAiConfig: () => (0, ai_client_1.resolveAiConfig)(),
-        consumeQuota: limit => (0, service_quota_1.consumeDailyQuota)(database, 'place_enrich', limit),
-        createAiClient: config => (0, ai_client_1.createOpenAiCompatibleClient)({ config, timeoutMs: 8_000 }),
+        consumeQuota: limit => {
+            const run = quotaChain.then(() => (0, service_quota_1.consumeDailyQuota)(database, 'place_enrich', limit));
+            quotaChain = run.catch(() => undefined);
+            return run;
+        },
+        createAiClient: config => (0, ai_client_1.createOpenAiCompatibleClient)({ config, timeoutMs: 15_000 }),
     });
     return createPlaceEnrichHandler({ places, enricher })(event);
 }

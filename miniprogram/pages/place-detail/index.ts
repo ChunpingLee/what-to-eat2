@@ -67,8 +67,14 @@ export function createPlaceDetailController(api: {
     async fusePlace() {
       if (!loadedPlace || !api.fusePublicPlace) return undefined
       const fused = await api.fusePublicPlace(loadedPlace.poiId)
-      if (fused) loadedPlace = fused
-      return fused
+      if (fused) {
+        const merged = !fused.enrichment && loadedPlace.enrichment
+          ? { ...fused, enrichment: loadedPlace.enrichment }
+          : fused
+        loadedPlace = merged
+        return merged
+      }
+      return undefined
     },
     async enrichPlace() {
       if (!loadedPlace || loadedPlace.enrichment || !api.enrichPublicPlaces) return undefined

@@ -15,6 +15,16 @@ class AiClientError extends Error {
     }
 }
 exports.AiClientError = AiClientError;
+function parseThinkingType(value) {
+    const normalized = value?.trim().toLowerCase();
+    return normalized === 'enabled' || normalized === 'disabled' ? normalized : undefined;
+}
+function parseReasoningEffort(value) {
+    const normalized = value?.trim().toLowerCase();
+    return normalized === 'low' || normalized === 'medium' || normalized === 'high' || normalized === 'max'
+        ? normalized
+        : undefined;
+}
 function resolveAiConfig(env = process.env) {
     const apiBase = env.AI_API_BASE?.trim().replace(/\/+$/, '');
     const apiKey = env.AI_API_KEY?.trim();
@@ -22,12 +32,16 @@ function resolveAiConfig(env = process.env) {
         return undefined;
     const textModel = env.AI_TEXT_MODEL?.trim() || 'gpt-4o-mini';
     const visionModel = env.AI_VISION_MODEL?.trim() || textModel;
+    const thinkingType = parseThinkingType(env.AI_THINKING);
+    const reasoningEffort = parseReasoningEffort(env.AI_REASONING_EFFORT);
     return {
         apiBase,
         apiKey,
         visionModel,
         textModel,
         dailyBudgetLimit: (0, service_quota_1.parseDailyBudgetLimit)(env.AI_DAILY_BUDGET_LIMIT, 200),
+        ...(thinkingType ? { thinkingType } : {}),
+        ...(reasoningEffort ? { reasoningEffort } : {}),
     };
 }
 function extractJsonPayload(content) {
@@ -82,6 +96,32 @@ function messageContentFromCompletion(body) {
     }
     throw new AiClientError('AI_UNAVAILABLE', 'Missing AI message content');
 }
+function completionFinishReason(body) {
+    if (typeof body !== 'object' || body === null || Array.isArray(body))
+        return undefined;
+    const choices = body.choices;
+    if (!Array.isArray(choices) || choices.length === 0)
+        return undefined;
+    const reason = choices[0]?.finish_reason;
+    return typeof reason === 'string' && reason ? reason : undefined;
+}
+function extractProviderErrorCode(body) {
+    if (typeof body !== 'object' || body === null || Array.isArray(body))
+        return undefined;
+    const record = body;
+    const nested = typeof record.error === 'object' && record.error !== null && !Array.isArray(record.error)
+        ? record.error.code
+        : undefined;
+    const candidate = nested ?? record.code;
+    if (typeof candidate === 'string') {
+        const trimmed = candidate.trim();
+        return trimmed ? trimmed.slice(0, 64) : undefined;
+    }
+    if (typeof candidate === 'number' && Number.isFinite(candidate)) {
+        return String(candidate).slice(0, 64);
+    }
+    return undefined;
+}
 function createOpenAiCompatibleClient({ config, postJson = (0, https_json_1.createHttpsJsonPost)(), timeoutMs = 15_000, }) {
     if (!config.apiBase.trim() || !config.apiKey.trim()) {
         throw new AiClientError('AI_NOT_CONFIGURED', 'AI service is not configured');
@@ -99,14 +139,38 @@ function createOpenAiCompatibleClient({ config, postJson = (0, https_json_1.crea
                         messages,
                         temperature: 0.1,
                         max_tokens: maxTokens,
+                        ...(config.thinkingType ? { thinking: { type: config.thinkingType } } : {}),
+                        ...(config.reasoningEffort ? { reasoning_effort: config.reasoningEffort } : {}),
                     }),
                     signal: controller.signal,
                 });
                 if (!response.ok) {
+                    const errorBody = await response.json().catch(() => undefined);
+                    const providerCode = extractProviderErrorCode(errorBody);
+                    console.error({
+                        event: 'AI_HTTP_FAILED',
+                        statusCode: response.statusCode,
+                        ...(providerCode ? { providerCode } : {}),
+                        model,
+                    });
                     throw new AiClientError('AI_UNAVAILABLE', 'AI service temporarily unavailable');
                 }
                 const payload = await response.json();
-                return extractJsonPayload(messageContentFromCompletion(payload));
+                const finishReason = completionFinishReason(payload);
+                try {
+                    return extractJsonPayload(messageContentFromCompletion(payload));
+                }
+                catch (error) {
+                    if (error instanceof AiClientError) {
+                        console.error({
+                            event: 'AI_COMPLETION_INVALID',
+                            model,
+                            ...(finishReason ? { finishReason } : {}),
+                            message: error.message,
+                        });
+                    }
+                    throw error;
+                }
             }
             catch (error) {
                 if (error instanceof AiClientError)

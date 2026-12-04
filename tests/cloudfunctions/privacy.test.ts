@@ -127,6 +127,36 @@ describe('share receiver and account settings', () => {
     expect(api.addFavoriteBatch).toHaveBeenCalledWith(['p1'])
   })
 
+  it('preserves enrichment when enrichPlace resolves before fusePlace', async () => {
+    const place = {
+      poiId: 'p1',
+      name: 'Shared Noodle House',
+      location: { latitude: 31.23, longitude: 121.47 },
+    }
+    const enrichment = {
+      signatureDishes: ['招牌红汤面'],
+      flavorTags: ['鲜香'],
+      sceneTags: ['一人食'],
+      oneLiner: '手工现拉面配浓厚牛骨汤',
+      enrichedAt: '2026-12-04T00:00:00.000Z',
+    }
+    const api = {
+      resolveSharedPlace: vi.fn().mockResolvedValue(place),
+      addFavoriteBatch: vi.fn(),
+      enrichPublicPlaces: vi.fn().mockResolvedValue([{ ...place, enrichment }]),
+      fusePublicPlace: vi.fn().mockResolvedValue({ ...place, phone: '021-55556666' }),
+    }
+    const controller = createPlaceDetailController(api)
+
+    await controller.load({ v: 1, poiId: 'p1' })
+    const enriched = await controller.enrichPlace()
+    expect(enriched?.enrichment).toEqual(enrichment)
+
+    const fused = await controller.fusePlace()
+    expect(fused?.phone).toBe('021-55556666')
+    expect(fused?.enrichment).toEqual(enrichment)
+  })
+
   it('does not delete account data when the second confirmation is cancelled', async () => {
     const deleteAccount = vi.fn()
     const action = createDeleteAccountAction({

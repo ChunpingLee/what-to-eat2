@@ -3,7 +3,11 @@ import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { createAiImportHandler } from '../../cloudfunctions/ai-import/index'
 import { parseExtractedShops } from '../../cloudfunctions/ai-import/extractor'
-import { extractJsonPayload } from '../../cloudfunctions/shared/ai-client'
+import {
+  createOpenAiCompatibleClient,
+  extractJsonPayload,
+  resolveAiConfig,
+} from '../../cloudfunctions/shared/ai-client'
 import { consumeDailyQuota } from '../../cloudfunctions/shared/service-quota'
 
 const center = { latitude: 31.23, longitude: 121.47 }
@@ -47,6 +51,95 @@ describe('ai-client JSON extraction and shop parsing', () => {
       estimatedCost: 118,
       sceneTags: ['朋友聚餐'],
     })
+  })
+
+  it('parses optional AI_THINKING and AI_REASONING_EFFORT config safely', () => {
+    expect(resolveAiConfig({
+      AI_API_BASE: 'https://api.example.test/v1/',
+      AI_API_KEY: 'secret',
+      AI_TEXT_MODEL: 'glm-4.7-flash',
+      AI_THINKING: ' DISABLED ',
+      AI_REASONING_EFFORT: 'LOW',
+    })).toEqual({
+      apiBase: 'https://api.example.test/v1',
+      apiKey: 'secret',
+      textModel: 'glm-4.7-flash',
+      visionModel: 'glm-4.7-flash',
+      dailyBudgetLimit: 200,
+      thinkingType: 'disabled',
+      reasoningEffort: 'low',
+    })
+
+    const ignored = resolveAiConfig({
+      AI_API_BASE: 'https://api.example.test/v1',
+      AI_API_KEY: 'secret',
+      AI_THINKING: 'off',
+      AI_REASONING_EFFORT: 'turbo',
+    })
+    expect(ignored).toBeDefined()
+    expect(ignored).not.toHaveProperty('thinkingType')
+    expect(ignored).not.toHaveProperty('reasoningEffort')
+  })
+
+  it('includes thinking or reasoning_effort in request body only when configured', async () => {
+    const captureBody = async (extra: { thinkingType?: 'enabled' | 'disabled'; reasoningEffort?: 'low' | 'medium' | 'high' | 'max' }) => {
+      let sentBody: Record<string, unknown> | undefined
+      const client = createOpenAiCompatibleClient({
+        config: { apiBase: 'https://api.example.test/v1', apiKey: 'secret', ...extra },
+        postJson: async (_url, init) => {
+          sentBody = JSON.parse(init.body) as Record<string, unknown>
+          return {
+            ok: true,
+            statusCode: 200,
+            json: async () => ({ choices: [{ message: { content: '{"ok":true}' } }] }),
+          }
+        },
+      })
+      await client.completeJson({ model: 'glm-4.7-flash', messages: [{ role: 'user', content: 'hi' }] })
+      return sentBody!
+    }
+
+    const withDisabled = await captureBody({ thinkingType: 'disabled' })
+    expect(withDisabled.thinking).toEqual({ type: 'disabled' })
+    expect(withDisabled).not.toHaveProperty('reasoning_effort')
+
+    const withEffort = await captureBody({ reasoningEffort: 'low' })
+    expect(withEffort.reasoning_effort).toBe('low')
+    expect(withEffort).not.toHaveProperty('thinking')
+
+    const plain = await captureBody({})
+    expect(plain).not.toHaveProperty('thinking')
+    expect(plain).not.toHaveProperty('reasoning_effort')
+  })
+
+  it('logs sanitized statusCode and providerCode on HTTP 429 without leaking apiKey', async () => {
+    const logged: unknown[] = []
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(entry => {
+      logged.push(entry)
+    })
+    try {
+      const client = createOpenAiCompatibleClient({
+        config: { apiBase: 'https://api.example.test/v1', apiKey: 'secret-api-key-123' },
+        postJson: async () => ({
+          ok: false,
+          statusCode: 429,
+          json: async () => ({ error: { code: '1302', message: 'rate limit' } }),
+        }),
+      })
+      await expect(client.completeJson({
+        model: 'glm-4.7-flash',
+        messages: [{ role: 'user', content: 'hi' }],
+      })).rejects.toThrow('AI service temporarily unavailable')
+      expect(logged).toEqual([{
+        event: 'AI_HTTP_FAILED',
+        statusCode: 429,
+        providerCode: '1302',
+        model: 'glm-4.7-flash',
+      }])
+      expect(JSON.stringify(logged)).not.toContain('secret-api-key-123')
+    } finally {
+      errorSpy.mockRestore()
+    }
   })
 })
 

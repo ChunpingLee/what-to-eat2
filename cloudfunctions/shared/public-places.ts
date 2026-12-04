@@ -200,7 +200,7 @@ export function createCloudBasePublicPlaceStore(database: PublicPlacesDatabase):
           ...(existing.phone ? { phone: existing.phone } : {}),
           ...(existing.tencentPoiId ? { tencentPoiId: existing.tencentPoiId } : {}),
           ...(existing.fusedAt ? { fusedAt: existing.fusedAt } : {}),
-          ...(existing.enrichment ? { enrichment: existing.enrichment } : {}),
+          ...(existing.enrichment && !place.enrichment ? { enrichment: existing.enrichment } : {}),
         }) : place
         await docRef.set({ ...merged, sourceUpdatedAt })
       }))
