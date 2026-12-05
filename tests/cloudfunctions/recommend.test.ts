@@ -718,6 +718,19 @@ describe('recommendation page contract', () => {
     expect(page).toContain('bindtap="onWidenRadius"')
   })
 
+  it('navigates to place-detail when tapping TOP1 or list recommendation cards while stopping button bubbling', () => {
+    const page = read('miniprogram/pages/recommend/index.wxml')
+    const script = read('miniprogram/pages/recommend/index.ts')
+
+    expect(page).toContain('class="top1" hover-class="card-tap-hover" data-url="{{item.detailPath}}" bindtap="onOpenDetail"')
+    expect(page).toContain('class="r-card" hover-class="card-tap-hover" data-url="{{item.detailPath}}" bindtap="onOpenDetail"')
+    expect(page).toContain('class="top1-actions" hover-stop-propagation catchtap="onStopPropagation"')
+    expect(page).toContain('class="r-actions" hover-stop-propagation catchtap="onStopPropagation"')
+    expect(page).toContain('catchtap="onDismissItem"')
+    expect(script).toContain('onOpenDetail')
+    expect(script).toContain('wx.navigateTo')
+  })
+
   it('keeps expressions legal for WXML and keeps the Amap key out of the mini-program package', () => {
     const page = read('miniprogram/pages/recommend/index.wxml')
     const clientBundle = [

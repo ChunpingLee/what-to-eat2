@@ -1019,6 +1019,7 @@
   box-shadow: var(--shadow-lift);
   position: relative;
   overflow: hidden;
+  transition: transform 0.12s ease, opacity 0.12s ease;
 }
 
 .top1::after {
@@ -1124,8 +1125,15 @@
   line-height: 1.25;
 }
 
-.top1-meta {
+.top1-meta-row {
   margin-top: 8rpx;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.top1-meta {
   display: inline-block;
   padding: 4rpx 16rpx;
   border-radius: var(--radius-pill);
@@ -1133,6 +1141,12 @@
   color: var(--hero-chip-text);
   font-size: 22rpx;
   font-weight: 600;
+}
+
+.top1-detail-hint {
+  font-size: 21rpx;
+  font-weight: 600;
+  color: var(--hero-sub);
 }
 
 .top1-address {
@@ -1267,6 +1281,12 @@
   border-radius: 24rpx;
   background: var(--card);
   box-shadow: var(--shadow);
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+
+.card-tap-hover {
+  opacity: 0.94;
+  transform: scale(0.992);
 }
 
 .r-head {
@@ -1320,6 +1340,7 @@
 .r-meta {
   margin-top: 8rpx;
   display: flex;
+  align-items: center;
   gap: 16rpx;
   flex-wrap: wrap;
   color: var(--sub);
@@ -1328,6 +1349,12 @@
 
 .r-cost {
   color: var(--tag-text);
+}
+
+.r-detail-hint {
+  color: var(--primary);
+  font-size: 22rpx;
+  font-weight: 600;
 }
 
 .r-address {

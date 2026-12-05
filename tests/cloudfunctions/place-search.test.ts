@@ -1,7 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { AmapTimeoutError, createAmapClient, createAmapHttp } from '../../cloudfunctions/place-search/amap-client'
+import {
+  AMAP_DETAIL_CACHE_TTL_MS,
+  AmapTimeoutError,
+  createAmapClient,
+  createAmapHttp,
+  needsAmapDetailRefresh,
+} from '../../cloudfunctions/place-search/amap-client'
 import { cacheKeyFor, createCloudBaseSearchCache, createPlaceSearchService, createMemorySearchCache } from '../../cloudfunctions/place-search/cache'
 import { main as placeSearchMain } from '../../cloudfunctions/place-search/index'
 import {
@@ -336,8 +342,81 @@ describe('place search cloud function', () => {
     })
     expect(http).toHaveBeenCalledWith(expect.objectContaining({
       key: 'server-only', keywords: '店', region: '上海', cityLimit: true,
-      location: '121.47,31.23', radius: 5_000, showFields: 'business,photos',
+      location: '121.47,31.23', radius: 5_000, showFields: 'business,photos,indoor',
     }))
+  })
+
+  it('extracts multi-delimiter tags, keytag/rectag, district, alias, floor, weekly hours, photo titles and supports V5 detail lookup', async () => {
+    const fetcher = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        status: '1',
+        pois: [{
+          id: 'p-rich',
+          name: '川味老馆',
+          location: '121.47,31.23',
+          address: '南京西路 100 号',
+          adname: '静安区',
+          type: '餐饮服务;中餐厅;川菜',
+          indoor: { truefloor: 'L3' },
+          business: {
+            business_area: '静安寺',
+            alias: '老川馆总店',
+            rating: '4.7',
+            cost: '95',
+            tag: '毛血旺,嫩牛肉、水煮鱼;毛血旺',
+            keytag: '川菜,老字号',
+            rectag: '朋友聚餐;宵夜',
+            opentime_today: '11:00-22:00',
+            opentime_week: '周一至周日 11:00-22:00',
+            tel: '021-11112222;021-33334444',
+          },
+          photos: [
+            { url: 'http://store.is.autonavi.com/showpic/1.jpg', title: '招牌菜' },
+            { url: 'https://store.is.autonavi.com/showpic/2.jpg' },
+          ],
+        }],
+      }),
+    })
+
+    const detail = await createAmapClient({ key: 'server-only', http: createAmapHttp(fetcher as never) }).getDetail?.('p-rich')
+    const calledUrl = new URL(fetcher.mock.calls[0][0] as string)
+    expect(calledUrl.origin + calledUrl.pathname).toBe('https://restapi.amap.com/v5/place/detail')
+    expect(calledUrl.searchParams.get('id')).toBe('p-rich')
+    expect(calledUrl.searchParams.get('show_fields')).toBe('business,photos,indoor')
+
+    expect(detail).toMatchObject({
+      poiId: 'p-rich',
+      name: '川味老馆',
+      district: '静安区',
+      businessArea: '静安寺',
+      alias: '老川馆总店',
+      floor: 'L3',
+      categories: ['餐饮服务', '中餐厅', '川菜'],
+      tags: ['毛血旺', '嫩牛肉', '水煮鱼'],
+      highlightTags: ['川菜', '老字号', '朋友聚餐', '宵夜'],
+      openingHours: '11:00-22:00',
+      weeklyOpeningHours: '周一至周日 11:00-22:00',
+      photos: [
+        'https://store.is.autonavi.com/showpic/1.jpg',
+        'https://store.is.autonavi.com/showpic/2.jpg',
+      ],
+      photoItems: [
+        { url: 'https://store.is.autonavi.com/showpic/1.jpg', title: '招牌菜' },
+        { url: 'https://store.is.autonavi.com/showpic/2.jpg' },
+      ],
+    })
+
+    const now = Date.parse('2026-12-05T12:00:00.000Z')
+    expect(needsAmapDetailRefresh({ poiId: 'p1', name: 'A', location: query.center }, now)).toBe(true)
+    expect(needsAmapDetailRefresh({
+      poiId: 'p1', name: 'A', location: query.center,
+      detailRefreshedAt: new Date(now - AMAP_DETAIL_CACHE_TTL_MS + 60_000).toISOString(),
+    }, now)).toBe(false)
+    expect(needsAmapDetailRefresh({
+      poiId: 'p1', name: 'A', location: query.center,
+      detailRefreshedAt: new Date(now - AMAP_DETAIL_CACHE_TTL_MS - 1_000).toISOString(),
+    }, now)).toBe(true)
   })
 
   it('does not coerce missing V5 fields or array-shaped fields into place values', async () => {

@@ -1,10 +1,10 @@
-import { createAmapClient, type PlaceSearchQuery } from './amap-client'
+import { createAmapClient, needsAmapDetailRefresh, type PlaceSearchQuery } from './amap-client'
 import { createCloudBaseSearchCache, createPlaceSearchService, type CloudBaseCacheDatabase } from './cache'
 import { SafeError, safePlaceSearchError } from '../../src/shared/errors'
 import type { GeoPoint } from '../../src/shared/types'
 import { selectCloudBaseSdk } from '../shared/cloudbase-sdk'
 import { createTencentPoiFuser, needsTencentFusion, reverseGeocode } from '../shared/lbs-fusion'
-import { createCloudBasePublicPlaceStore, normalizedPublicPlace, type PublicPlacesDatabase } from '../shared/public-places'
+import { createCloudBasePublicPlaceStore, mergePublicPlace, normalizedPublicPlace, type PublicPlacesDatabase } from '../shared/public-places'
 
 interface CloudBaseSdk {
   SYMBOL_CURRENT_ENV: unknown
@@ -67,12 +67,34 @@ export async function main(
       if (!poiId) return { place: undefined }
       const existing = normalizedPublicPlace(await places.findPublicByPoiId(poiId))
       if (!existing) return { place: undefined }
-      if (!needsTencentFusion(existing)) return { place: existing }
-      const fused = await createTencentPoiFuser().fuse(existing)
-      if (fused !== existing) {
-        await places.upsertMany([fused], fused.fusedAt ?? new Date().toISOString()).catch(() => undefined)
+
+      const nowIso = new Date().toISOString()
+      let current = existing
+      let changed = false
+
+      if (process.env.AMAP_WEB_KEY?.trim() && needsAmapDetailRefresh(current)) {
+        const amapDetail = await createAmapClient().getDetail?.(poiId).catch(() => undefined)
+        if (amapDetail) {
+          current = {
+            ...mergePublicPlace(amapDetail, current),
+            detailRefreshedAt: nowIso,
+          }
+          changed = true
+        }
       }
-      return { place: fused }
+
+      if (needsTencentFusion(current)) {
+        const fused = await createTencentPoiFuser().fuse(current)
+        if (fused !== current) {
+          current = fused
+          changed = true
+        }
+      }
+
+      if (changed) {
+        await places.upsertMany([current], current.detailRefreshedAt ?? current.fusedAt ?? nowIso).catch(() => undefined)
+      }
+      return { place: current }
     }
 
     const service = createPlaceSearchService({

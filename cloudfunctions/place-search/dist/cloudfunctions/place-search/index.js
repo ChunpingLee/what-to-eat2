@@ -51,13 +51,30 @@ async function main(event, _context, injected) {
             const existing = (0, public_places_1.normalizedPublicPlace)(await places.findPublicByPoiId(poiId));
             if (!existing)
                 return { place: undefined };
-            if (!(0, lbs_fusion_1.needsTencentFusion)(existing))
-                return { place: existing };
-            const fused = await (0, lbs_fusion_1.createTencentPoiFuser)().fuse(existing);
-            if (fused !== existing) {
-                await places.upsertMany([fused], fused.fusedAt ?? new Date().toISOString()).catch(() => undefined);
+            const nowIso = new Date().toISOString();
+            let current = existing;
+            let changed = false;
+            if (process.env.AMAP_WEB_KEY?.trim() && (0, amap_client_1.needsAmapDetailRefresh)(current)) {
+                const amapDetail = await (0, amap_client_1.createAmapClient)().getDetail?.(poiId).catch(() => undefined);
+                if (amapDetail) {
+                    current = {
+                        ...(0, public_places_1.mergePublicPlace)(amapDetail, current),
+                        detailRefreshedAt: nowIso,
+                    };
+                    changed = true;
+                }
             }
-            return { place: fused };
+            if ((0, lbs_fusion_1.needsTencentFusion)(current)) {
+                const fused = await (0, lbs_fusion_1.createTencentPoiFuser)().fuse(current);
+                if (fused !== current) {
+                    current = fused;
+                    changed = true;
+                }
+            }
+            if (changed) {
+                await places.upsertMany([current], current.detailRefreshedAt ?? current.fusedAt ?? nowIso).catch(() => undefined);
+            }
+            return { place: current };
         }
         const service = (0, cache_1.createPlaceSearchService)({
             client: (0, amap_client_1.createAmapClient)(),

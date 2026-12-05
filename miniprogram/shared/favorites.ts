@@ -10,22 +10,34 @@ export interface PlaceEnrichment {
   sourceNote?: string
 }
 
+export interface PlacePhoto {
+  url: string
+  title?: string
+}
+
 export interface Place {
   poiId: string
   name: string
   location: GeoPoint
   address?: string
+  district?: string
   businessArea?: string
+  alias?: string
+  floor?: string
   categories?: string[]
   rating?: number
   averageCost?: number
   tags?: string[]
+  highlightTags?: string[]
   photos?: string[]
+  photoItems?: PlacePhoto[]
   businessStatus?: string
   openingHours?: string
+  weeklyOpeningHours?: string
   phone?: string
   tencentPoiId?: string
   fusedAt?: string
+  detailRefreshedAt?: string
   enrichment?: PlaceEnrichment
 }
 export type FavoriteSource = 'search' | 'link' | 'recommendation' | 'share' | 'screenshot'

@@ -86,6 +86,7 @@ function placeFactsText(place, includePoiId = false) {
         `店名：${place.name}`,
         place.categories?.length ? `品类：${place.categories.join(' / ')}` : '',
         place.tags?.length ? `标签：${place.tags.join(' / ')}` : '',
+        place.highlightTags?.length ? `特色：${place.highlightTags.join(' / ')}` : '',
         place.businessArea ? `商圈：${place.businessArea}` : '',
         place.averageCost !== undefined ? `参考人均：¥${place.averageCost}` : '',
         place.rating !== undefined ? `参考评分：${place.rating}` : '',

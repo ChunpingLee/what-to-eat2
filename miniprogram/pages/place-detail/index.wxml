@@ -4,69 +4,145 @@
     <text>正在查询公开餐厅信息…</text>
   </view>
 
-  <view wx:if="{{status === 'error'}}" class="error">无法打开分享：{{errorMessage}}</view>
+  <view wx:if="{{status === 'error'}}" class="error">无法打开餐厅详情：{{errorMessage}}</view>
 
   <view wx:if="{{status === 'ready' && place}}" class="detail">
-    <swiper wx:if="{{displayPhotos.length}}" class="photos" indicator-dots indicator-color="rgba(255,255,255,0.4)" indicator-active-color="#FFFFFF" circular>
-      <swiper-item wx:for="{{displayPhotos}}" wx:key="*this">
-        <image class="photo" src="{{item}}" mode="aspectFill" data-src="{{item}}" binderror="onPhotoError" />
-      </swiper-item>
-    </swiper>
+    <view wx:if="{{photoSlides.length}}" class="photos-wrap">
+      <swiper class="photos" circular current="{{currentPhotoIndex}}" bindchange="onSwiperChange">
+        <swiper-item wx:for="{{photoSlides}}" wx:key="url">
+          <image class="photo" src="{{item.url}}" mode="aspectFill" data-src="{{item.url}}" bindtap="onPreviewPhoto" binderror="onPhotoError" />
+        </swiper-item>
+      </swiper>
+      <view wx:if="{{photoSlides[currentPhotoIndex] && photoSlides[currentPhotoIndex].title}}" class="photo-caption">
+        {{photoSlides[currentPhotoIndex].title}}
+      </view>
+      <view class="photo-counter">{{currentPhotoIndex + 1}} / {{photoSlides.length}}</view>
+    </view>
     <view wx:else class="cover-fallback">
       <text class="cover-emoji">{{coverEmoji}}</text>
       <text class="cover-label">{{categoriesText || '美食门店档案'}}</text>
     </view>
 
     <view class="hero">
-      <view class="hero-tag">餐厅详情</view>
+      <view class="hero-top">
+        <view class="hero-tag">餐厅档案</view>
+        <view wx:if="{{floorBadge}}" class="hero-floor">{{floorBadge}}</view>
+      </view>
       <view class="hero-name">{{place.name}}</view>
+      <view wx:if="{{place.alias}}" class="hero-alias">又称：{{place.alias}}</view>
       <view wx:if="{{place.address}}" class="hero-address">{{place.address}}</view>
-      <view wx:if="{{place.businessArea}}" class="hero-area">{{place.businessArea}}</view>
+      <view wx:if="{{locationBadge || floorBadge}}" class="hero-chips">
+        <view wx:if="{{locationBadge}}" class="hero-area">{{locationBadge}}</view>
+        <view wx:if="{{floorBadge}}" class="hero-area">位于 {{floorBadge}}</view>
+      </view>
     </view>
 
     <view wx:if="{{place.rating || place.averageCost || place.businessStatus}}" class="facts">
       <view wx:if="{{place.rating}}" class="fact fact-star">
-        <text class="fact-num">{{place.rating}}</text>
-        <text class="fact-unit">评分</text>
+        <text class="fact-num">★ {{place.rating}}</text>
+        <text class="fact-unit">综合评分</text>
       </view>
       <view wx:if="{{place.averageCost}}" class="fact">
         <text class="fact-num">¥{{place.averageCost}}</text>
-        <text class="fact-unit">人均</text>
+        <text class="fact-unit">人均参考</text>
       </view>
       <view wx:if="{{place.businessStatus}}" class="fact fact-status">
         <text class="fact-num">{{place.businessStatus}}</text>
+        <text class="fact-unit">当前状态</text>
       </view>
     </view>
 
-    <view wx:if="{{categoriesText}}" class="cats">
-      <text class="cat" wx:for="{{place.categories}}" wx:key="*this">{{item}}</text>
+    <view wx:if="{{cleanCategories.length}}" class="cats">
+      <text class="cat" wx:for="{{cleanCategories}}" wx:key="*this">{{item}}</text>
     </view>
 
-    <view wx:if="{{place.enrichment}}" class="card enrich-card">
+    <view wx:if="{{hasHighlightSection}}" class="card enrich-card">
       <view class="enrich-head">
-        <view class="enrich-title">门店亮点与推荐菜</view>
-        <view wx:if="{{place.enrichment.sourceNote}}" class="enrich-source">{{place.enrichment.sourceNote}}</view>
+        <view class="enrich-title">招牌菜与门店亮点</view>
+        <view wx:if="{{amapDishes.length}}" class="enrich-source">含高德门店标签</view>
+        <view wx:elif="{{place.enrichment && place.enrichment.sourceNote}}" class="enrich-source">{{place.enrichment.sourceNote}}</view>
       </view>
-      <view wx:if="{{place.enrichment.oneLiner}}" class="enrich-liner">{{place.enrichment.oneLiner}}</view>
-      <view wx:if="{{place.enrichment.signatureDishes.length}}" class="enrich-chips">
-        <text wx:for="{{place.enrichment.signatureDishes}}" wx:key="*this" class="enrich-dish">{{item}}</text>
+
+      <view wx:if="{{place.enrichment && place.enrichment.oneLiner}}" class="enrich-liner">{{place.enrichment.oneLiner}}</view>
+
+      <view wx:if="{{amapDishes.length}}" class="dish-group">
+        <view class="dish-subhead">
+          <text class="dish-subtitle">招牌菜 / 大家常点</text>
+          <text class="dish-badge-amap">高德招牌</text>
+        </view>
+        <view class="enrich-chips">
+          <text wx:for="{{amapDishes}}" wx:key="*this" class="enrich-dish enrich-dish-amap">{{item}}</text>
+        </view>
       </view>
-      <view wx:if="{{place.enrichment.flavorTags.length || place.enrichment.sceneTags.length}}" class="enrich-chips">
-        <text wx:for="{{place.enrichment.flavorTags}}" wx:key="*this" class="enrich-tag">{{item}}</text>
-        <text wx:for="{{place.enrichment.sceneTags}}" wx:key="*this" class="enrich-tag">{{item}}</text>
+
+      <view wx:if="{{aiDishes.length}}" class="dish-group">
+        <view class="dish-subhead">
+          <text class="dish-subtitle">{{amapDishes.length ? '补充点单参考' : '参考推荐菜'}}</text>
+          <text wx:if="{{place.enrichment && place.enrichment.sourceNote}}" class="dish-badge-note">{{place.enrichment.sourceNote}}</text>
+        </view>
+        <view class="enrich-chips">
+          <text wx:for="{{aiDishes}}" wx:key="*this" class="enrich-dish">{{item}}</text>
+        </view>
+      </view>
+
+      <view wx:if="{{featureTags.length}}" class="dish-group">
+        <view class="dish-subhead">
+          <text class="dish-subtitle">特色与适合场景</text>
+        </view>
+        <view class="enrich-chips">
+          <text wx:for="{{featureTags}}" wx:key="*this" class="enrich-tag">{{item}}</text>
+        </view>
       </view>
     </view>
 
-    <view wx:if="{{place.openingHours || place.phone}}" class="card info-extra">
-      <view wx:if="{{place.openingHours}}" class="info-extra-row">
-        <text class="info-extra-label">营业时间</text>
-        <text class="info-extra-val">{{place.openingHours}}</text>
+    <view class="card info-extra">
+      <view class="info-section-head">
+        <view class="info-section-title">位置与实用信息</view>
+        <button class="info-nav-link" bindtap="onOpenLocation">导航去这里 ›</button>
       </view>
-      <view wx:if="{{place.phone}}" class="info-extra-row">
+
+      <view class="detail-map-wrap">
+        <map
+          class="detail-map"
+          latitude="{{place.location.latitude}}"
+          longitude="{{place.location.longitude}}"
+          scale="16"
+          markers="{{mapMarkers}}"
+          enable-zoom="{{false}}"
+          enable-scroll="{{false}}"
+          enable-rotate="{{false}}"
+          bindtap="onOpenLocation"
+        />
+        <view class="detail-map-foot" bindtap="onOpenLocation">
+          <text class="detail-map-tip">点击地图即可唤起路线导航</text>
+          <text class="detail-map-go">地图导航 ›</text>
+        </view>
+      </view>
+
+      <view wx:if="{{place.address}}" class="info-extra-row info-address-row">
+        <view class="info-extra-left">
+          <text class="info-extra-label">详细地址</text>
+          <text class="info-extra-text">{{place.address}}{{floorBadge ? '（' + floorBadge + '）' : ''}}</text>
+        </view>
+        <button class="info-copy-btn" bindtap="onCopyAddress">复制</button>
+      </view>
+
+      <view wx:if="{{place.openingHours || weeklyOpeningHours}}" class="info-hours-block">
+        <view class="info-extra-row">
+          <text class="info-extra-label">营业时间</text>
+          <view class="info-hours-right">
+            <text class="info-extra-val">{{place.openingHours || weeklyOpeningHours}}</text>
+            <button wx:if="{{showWeeklyToggle}}" class="info-hours-toggle" bindtap="onToggleWeeklyHours">{{weeklyHoursExpanded ? '收起一周 ▴' : '查看一周 ▾'}}</button>
+          </view>
+        </view>
+        <view wx:if="{{weeklyHoursExpanded && weeklyOpeningHours}}" class="info-hours-week">{{weeklyOpeningHours}}</view>
+      </view>
+
+      <view wx:if="{{phoneList.length}}" class="info-extra-row">
         <text class="info-extra-label">联系电话</text>
         <button class="info-phone-btn" bindtap="onCallPhone">
-          <text>{{place.phone}}</text>
-          <text class="info-phone-call">拨打 ›</text>
+          <text>{{phoneList[0]}}</text>
+          <text class="info-phone-call">{{phoneList.length > 1 ? '共 ' + phoneList.length + ' 个 · 拨打 ›' : '拨打 ›'}}</text>
         </button>
       </view>
     </view>
@@ -92,6 +168,14 @@
 
       <button class="btn-primary note-save" loading="{{savingNote}}" disabled="{{savingNote}}" bindtap="onSaveNote">保存笔记</button>
       <view wx:if="{{saveFeedback}}" class="notice note-saved">{{saveFeedback}}</view>
+    </view>
+
+    <view wx:else class="card notes-empty-card">
+      <view class="notes-empty-text">
+        <view class="notes-empty-title">想吃清单与私人评价</view>
+        <view class="notes-empty-sub">收藏后可标记红榜/避雷、记下必点菜和打卡心得（仅自己可见）</view>
+      </view>
+      <button class="notes-empty-btn" loading="{{adding}}" disabled="{{adding}}" bindtap="onAddFavorite">+ 加入想吃</button>
     </view>
 
     <view wx:if="{{errorMessage}}" class="error">{{errorMessage}}</view>

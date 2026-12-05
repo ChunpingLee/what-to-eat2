@@ -1,4 +1,4 @@
-import type { Place } from '../../src/domain/favorites'
+import type { Place, PlacePhoto } from '../../src/domain/favorites'
 import { validateSharePoiId } from '../../src/domain/share'
 import { selectCloudBaseSdk } from '../shared/cloudbase-sdk'
 import {
@@ -42,6 +42,26 @@ function optionalTextArray(record: Record<string, unknown>, key: string) {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : undefined
 }
 
+function optionalPhotoItems(record: Record<string, unknown>): PlacePhoto[] | undefined {
+  const value = record.photoItems
+  if (!Array.isArray(value)) return undefined
+  const seen = new Set<string>()
+  const result: PlacePhoto[] = []
+  let hasTitle = false
+  for (const raw of value) {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue
+    const item = raw as Record<string, unknown>
+    const url = typeof item.url === 'string' ? normalizePhotoUrl(item.url) : ''
+    if (!url || seen.has(url)) continue
+    seen.add(url)
+    const title = typeof item.title === 'string' && item.title.trim() ? item.title.trim().slice(0, 40) : undefined
+    if (title) hasTitle = true
+    result.push(title ? { url, title } : { url })
+    if (result.length >= 10) break
+  }
+  return result.length > 0 && hasTitle ? result : undefined
+}
+
 /** Explicit projection prevents future private/cache fields from leaking in a share response. */
 function publicPlace(value: unknown): Place | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
@@ -59,27 +79,39 @@ function publicPlace(value: unknown): Place | undefined {
     location: { latitude: point.latitude, longitude: point.longitude },
   }
   const address = optionalText(record, 'address')
+  const district = optionalText(record, 'district')
   const businessArea = optionalText(record, 'businessArea')
+  const alias = optionalText(record, 'alias')
+  const floor = optionalText(record, 'floor')
   const categories = optionalTextArray(record, 'categories')
   const rating = optionalNumber(record, 'rating')
   const averageCost = optionalNumber(record, 'averageCost')
   const tags = optionalTextArray(record, 'tags')
+  const highlightTags = optionalTextArray(record, 'highlightTags')
   const photos = optionalTextArray(record, 'photos')?.map(normalizePhotoUrl).filter(Boolean)
+  const photoItems = optionalPhotoItems(record)
   const businessStatus = optionalText(record, 'businessStatus')
   const openingHours = optionalText(record, 'openingHours')
+  const weeklyOpeningHours = optionalText(record, 'weeklyOpeningHours')
   const phone = optionalText(record, 'phone')
   const enrichment = normalizedPlaceEnrichment(record.enrichment)
   return {
     ...projected,
     ...(address ? { address } : {}),
+    ...(district ? { district } : {}),
     ...(businessArea ? { businessArea } : {}),
+    ...(alias ? { alias } : {}),
+    ...(floor ? { floor } : {}),
     ...(categories ? { categories } : {}),
     ...(rating === undefined ? {} : { rating }),
     ...(averageCost === undefined ? {} : { averageCost }),
     ...(tags ? { tags } : {}),
+    ...(highlightTags ? { highlightTags } : {}),
     ...(photos && photos.length > 0 ? { photos } : {}),
+    ...(photoItems && photoItems.length > 0 ? { photoItems } : {}),
     ...(businessStatus ? { businessStatus } : {}),
     ...(openingHours ? { openingHours } : {}),
+    ...(weeklyOpeningHours ? { weeklyOpeningHours } : {}),
     ...(phone ? { phone } : {}),
     ...(enrichment ? { enrichment } : {}),
   }

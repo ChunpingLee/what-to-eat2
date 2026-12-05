@@ -197,6 +197,7 @@ interface RecommendationPage {
   loadMore(): Promise<void>
   onRetryLoadMore(): void
   onAddFavorite(event: DatasetEvent): Promise<void>
+  onOpenDetail(event: DatasetEvent): void
   onOpenLocation(event: DatasetEvent): void
   onPhotoError(event: DatasetEvent): void
 }
@@ -1509,6 +1510,12 @@ if (typeof Page === 'function') {
       } finally {
         this.setData({ savingPoiId: '' })
       }
+    },
+
+    onOpenDetail(this: RecommendationPage, event: DatasetEvent) {
+      const url = textValue(event.currentTarget.dataset.url)
+      if (!url) return
+      wx.navigateTo({ url })
     },
 
     onOpenLocation(this: RecommendationPage, event: DatasetEvent) {

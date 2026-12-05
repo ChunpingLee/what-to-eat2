@@ -180,12 +180,12 @@
   </view>
 
   <block wx:for="{{items}}" wx:key="poiId">
-    <view wx:if="{{index === 0}}" class="top1">
+    <view wx:if="{{index === 0}}" class="top1" hover-class="card-tap-hover" data-url="{{item.detailPath}}" bindtap="onOpenDetail">
       <view class="top1-head">
         <view class="top1-rank">TOP 1 · 现在就去</view>
         <view class="top1-head-right">
           <view wx:if="{{item.costText}}" class="top1-cost">{{item.costText}}</view>
-          <button class="top1-dismiss" data-poi-id="{{item.place.poiId}}" bindtap="onDismissItem">不想吃</button>
+          <button class="top1-dismiss" data-poi-id="{{item.place.poiId}}" hover-stop-propagation catchtap="onDismissItem">不想吃</button>
         </view>
       </view>
       <view class="top1-body">
@@ -195,7 +195,10 @@
         </view>
         <view class="top1-info">
           <view class="top1-name">{{item.place.name}}</view>
-          <view class="top1-meta">{{item.metaText}}</view>
+          <view class="top1-meta-row">
+            <view class="top1-meta">{{item.metaText}}</view>
+            <text class="top1-detail-hint">详情 ›</text>
+          </view>
           <view wx:if="{{item.place.address}}" class="top1-address">{{item.place.address}}</view>
         </view>
         <image wx:if="{{item.photoUrl}}" class="top1-photo" src="{{item.photoUrl}}" mode="aspectFill" lazy-load data-poi-id="{{item.poiId}}" binderror="onPhotoError" />
@@ -222,13 +225,13 @@
 
       <view wx:if="{{item.travelTimeUnavailable}}" class="top1-warning">出行时间未计算，仅按距离推荐，不代表满足最长时间</view>
 
-      <view class="top1-actions">
+      <view class="top1-actions" hover-stop-propagation catchtap="onStopPropagation">
         <button class="top1-fav {{item.added ? 'done' : ''}}" disabled="{{item.added || savingPoiId === item.place.poiId}}" loading="{{savingPoiId === item.place.poiId}}" data-poi-id="{{item.place.poiId}}" bindtap="onAddFavorite">{{item.added ? '✓ 已收藏' : '加入想吃'}}</button>
         <button class="top1-nav" data-latitude="{{item.place.location.latitude}}" data-longitude="{{item.place.location.longitude}}" data-name="{{item.place.name}}" data-address="{{item.place.address || ''}}" bindtap="onOpenLocation">导航</button>
       </view>
     </view>
 
-    <view wx:else class="r-card">
+    <view wx:else class="r-card" hover-class="card-tap-hover" data-url="{{item.detailPath}}" bindtap="onOpenDetail">
       <view class="r-head">
         <view class="r-rank">{{item.rankIndex + 1}}</view>
         <view class="r-body">
@@ -236,6 +239,7 @@
           <view class="r-meta">
             <text>{{item.metaText}}</text>
             <text wx:if="{{item.costText}}" class="r-cost">{{item.costText}}</text>
+            <text class="r-detail-hint">详情 ›</text>
           </view>
           <view wx:if="{{item.place.address}}" class="r-address">{{item.place.address}}</view>
         </view>
@@ -259,7 +263,7 @@
         <text wx:if="{{item.driveText}}" class="travel-chip">{{item.driveText}}</text>
       </view>
       <view wx:if="{{item.travelTimeUnavailable}}" class="r-warning">出行时间未计算，仅按距离推荐</view>
-      <view class="r-actions">
+      <view class="r-actions" hover-stop-propagation catchtap="onStopPropagation">
         <button class="r-fav {{item.added ? 'done' : ''}}" disabled="{{item.added || savingPoiId === item.place.poiId}}" loading="{{savingPoiId === item.place.poiId}}" data-poi-id="{{item.place.poiId}}" bindtap="onAddFavorite">{{item.added ? '✓ 已收藏' : '加入想吃'}}</button>
         <button class="r-nav" data-latitude="{{item.place.location.latitude}}" data-longitude="{{item.place.location.longitude}}" data-name="{{item.place.name}}" data-address="{{item.place.address || ''}}" bindtap="onOpenLocation">导航</button>
         <button class="r-dismiss" data-poi-id="{{item.place.poiId}}" bindtap="onDismissItem">不想吃</button>

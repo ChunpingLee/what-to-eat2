@@ -31,6 +31,7 @@ declare const wx: {
   }): Promise<{ confirm: boolean; cancel: boolean }>
   reLaunch(options: { url: string }): void
   switchTab(options: { url: string }): void
+  navigateTo(options: { url: string; fail?(error: unknown): void }): void
   getStorageSync(key: string): unknown
   setStorageSync(key: string, data: unknown): void
   removeStorageSync(key: string): void
@@ -52,6 +53,21 @@ declare const wx: {
     name?: string
     address?: string
     scale?: number
+  }): void
+  previewImage(options: {
+    urls: string[]
+    current?: string
+    fail?(error: unknown): void
+  }): void
+  setClipboardData(options: {
+    data: string
+    success?(): void
+    fail?(error: unknown): void
+  }): void
+  showActionSheet(options: {
+    itemList: string[]
+    success?(result: { tapIndex: number }): void
+    fail?(error: unknown): void
   }): void
   vibrateShort?(options: {
     type?: 'heavy' | 'medium' | 'light'

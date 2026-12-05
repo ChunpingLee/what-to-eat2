@@ -12,7 +12,9 @@ import {
 import { createCloudBaseFavoritesRepository } from '../../cloudfunctions/favorites/repository'
 import { publicPlaceDocumentId } from '../../cloudfunctions/shared/public-places'
 import {
+  buildPlaceDetailView,
   createPlaceDetailController,
+  formatFloorLabel,
   parseShareOptions,
   sharePathFor,
 } from '../../miniprogram/pages/place-detail/index'
@@ -30,9 +32,13 @@ describe('private place sharing', () => {
   it('resolves the shared POI from the public place repository', async () => {
     const publicPlace = {
       poiId: 'p1', name: '示例餐厅', address: '人民路 1 号',
-      location: { latitude: 31.23, longitude: 121.47 }, categories: ['餐饮'],
+      district: '黄浦区', businessArea: '南京路', alias: '老字号总店', floor: 'L3',
+      location: { latitude: 31.23, longitude: 121.47 }, categories: ['餐饮服务', '中餐厅'],
+      tags: ['红烧肉', '响油鳝丝'], highlightTags: ['老字号'],
       photos: ['https://store.is.autonavi.com/showpic/p1.jpg'],
-      openingHours: '10:00-22:00', phone: '021-12345678',
+      photoItems: [{ url: 'https://store.is.autonavi.com/showpic/p1.jpg', title: '门头' }],
+      openingHours: '10:00-22:00', weeklyOpeningHours: '周一至周日 10:00-22:00',
+      phone: '021-12345678',
       enrichment: {
         signatureDishes: ['招牌红烧肉'],
         flavorTags: ['浓油赤酱'],
@@ -45,12 +51,14 @@ describe('private place sharing', () => {
       findPublicByPoiId: vi.fn().mockResolvedValue({
         ...publicPlace,
         photos: ['http://store.is.autonavi.com/showpic/p1.jpg'],
+        photoItems: [{ url: 'http://store.is.autonavi.com/showpic/p1.jpg', title: '门头' }],
         owner: 'u1',
         note: '私密备注',
         verdict: 'avoid',
         recommendedDishes: ['私密菜'],
         tencentPoiId: 'tx-1',
         fusedAt: '2026-12-01T00:00:00.000Z',
+        detailRefreshedAt: '2026-12-05T00:00:00.000Z',
         _openid: 'u1',
       }),
     }
@@ -188,7 +196,58 @@ describe('share receiver and account settings', () => {
     expect(detail).toContain('open-type="share"')
     expect(detail).toContain('bindtap="onOpenLocation"')
     expect(detail).toContain('bindtap="onAddFavorite"')
+    expect(detail).toContain('bindtap="onPreviewPhoto"')
+    expect(detail).toContain('bindtap="onCopyAddress"')
+    expect(detail).toContain('bindtap="onToggleWeeklyHours"')
+    expect(detail).toContain('detail-map')
+    expect(detail).toContain('amapDishes')
     expect(settings).toContain('bindtap="onDeleteAccount"')
+  })
+
+  it('builds detail view models with legacy comma tags, deduplicated dishes, floors, phones and weekly hours', () => {
+    expect(formatFloorLabel('3')).toBe('L3 层')
+    expect(formatFloorLabel('-1')).toBe('B1 层')
+    expect(formatFloorLabel('L2')).toBe('L2 层')
+    expect(formatFloorLabel('3楼')).toBe('3楼')
+
+    const view = buildPlaceDetailView({
+      poiId: 'p1',
+      name: '蜀香馆',
+      location: { latitude: 31.23, longitude: 121.47 },
+      district: '朝阳区',
+      businessArea: '望京',
+      floor: '3',
+      categories: ['餐饮服务', '中餐厅', '川菜'],
+      tags: ['川菜,毛血旺,嫩牛肉', '水煮鱼'],
+      highlightTags: ['老字号', '嫩牛肉'],
+      openingHours: '11:00-22:00',
+      weeklyOpeningHours: '周一至周日 11:00-22:00',
+      phone: '010-12345678;010-87654321 010-12345678',
+      photos: ['http://store.is.autonavi.com/showpic/a.jpg', 'https://store.is.autonavi.com/showpic/b.jpg'],
+      photoItems: [{ url: 'http://store.is.autonavi.com/showpic/a.jpg', title: '环境图' }],
+      enrichment: {
+        signatureDishes: ['毛血旺', '辣子鸡'],
+        flavorTags: ['麻辣鲜香'],
+        sceneTags: ['朋友聚餐'],
+        oneLiner: '地道川菜小馆',
+        enrichedAt: '2026-12-01T00:00:00.000Z',
+      },
+    })
+
+    expect(view.locationBadge).toBe('朝阳区 · 望京')
+    expect(view.floorBadge).toBe('L3 层')
+    expect(view.cleanCategories).toEqual(['中餐厅', '川菜'])
+    expect(view.amapDishes).toEqual(['毛血旺', '嫩牛肉', '水煮鱼'])
+    expect(view.aiDishes).toEqual(['辣子鸡'])
+    expect(view.featureTags).toEqual(['老字号', '麻辣鲜香', '朋友聚餐'])
+    expect(view.hasHighlightSection).toBe(true)
+    expect(view.showWeeklyToggle).toBe(true)
+    expect(view.phoneList).toEqual(['010-12345678', '010-87654321'])
+    expect(view.photoSlides).toEqual([
+      { url: 'https://store.is.autonavi.com/showpic/a.jpg', title: '环境图' },
+      { url: 'https://store.is.autonavi.com/showpic/b.jpg', title: '' },
+    ])
+    expect(view.mapMarkers[0].callout.content).toBe('蜀香馆（L3 层）')
   })
 
   it('keeps the internal privacy inventory out of WeChat platform configuration', () => {
