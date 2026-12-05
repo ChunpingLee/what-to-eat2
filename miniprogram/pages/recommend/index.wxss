@@ -453,12 +453,15 @@
 }
 
 .picked-close {
-  width: 48rpx;
-  height: 48rpx;
+  width: 56rpx;
+  height: 56rpx;
+  padding: 0;
+  flex-shrink: 0;
   border-radius: 50%;
   background: var(--tag-soft);
   color: var(--sub);
   font-size: 24rpx;
+  line-height: 1;
   display: flex;
   align-items: center;
   justify-content: center;

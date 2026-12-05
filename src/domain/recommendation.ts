@@ -17,6 +17,8 @@ export interface RecommendationRequest {
   budget?: { min?: number; max?: number }
   /** 传输层分页：高德周边搜索页码（1 基）。打分逻辑不使用。 */
   page?: number
+  /** 已展示或已淘汰的门店 poiId 列表，翻页/预加载时排除以保证每批返回不重复的候选。 */
+  excludePoiIds?: string[]
 }
 
 export interface RecommendationCandidate {

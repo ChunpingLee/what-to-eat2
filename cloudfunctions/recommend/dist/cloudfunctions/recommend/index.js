@@ -48,8 +48,16 @@ function validBudget(budget) {
 }
 /** 每次推荐最多翻 10 页（约 100 家候选），保护搜索/路线 API 配额。 */
 const MAX_REQUEST_PAGE = 10;
+const MAX_EXCLUDE_POI_IDS = 200;
 function validPage(page) {
     return page === undefined || (Number.isInteger(page) && page >= 1 && page <= MAX_REQUEST_PAGE);
+}
+function validExcludePoiIds(ids) {
+    if (ids === undefined)
+        return true;
+    if (!Array.isArray(ids) || ids.length > MAX_EXCLUDE_POI_IDS)
+        return false;
+    return ids.every(id => typeof id === 'string' && id.trim().length > 0 && id.trim().length <= 128);
 }
 function validate(request) {
     if (!request || typeof request !== 'object')
@@ -61,7 +69,8 @@ function validate(request) {
         || !['walking', 'bicycling', 'driving'].includes(request.travelMode)
         || request.maxMinutes !== undefined && (!finite(request.maxMinutes) || request.maxMinutes <= 0)
         || !validBudget(request.budget)
-        || !validPage(request.page)) {
+        || !validPage(request.page)
+        || !validExcludePoiIds(request.excludePoiIds)) {
         throw new RecommendationRequestError();
     }
 }
@@ -180,6 +189,8 @@ function createRecommendHandler(deps) {
         validate(request);
         const pageIndex = request.page ?? 1;
         const offset = (pageIndex - 1) * RESULT_PAGE_SIZE;
+        const excludedPoiIds = new Set((request.excludePoiIds ?? []).map(id => id.trim()).filter(Boolean));
+        const sliceOffset = excludedPoiIds.size > 0 ? 0 : offset;
         // 无 maxMinutes 时 travelMinutes 不参与打分与过滤，窗口收敛到返回页大小即可。
         const routeWindowSize = request.maxMinutes === undefined ? RESULT_PAGE_SIZE : ROUTE_CANDIDATE_WINDOW;
         const personalContext = deps.userContext
@@ -189,6 +200,8 @@ function createRecommendHandler(deps) {
         const dismissedPoiIds = personalContext?.dismissedPoiIds ?? new Set();
         const excludeAvoid = request.excludeAvoid !== false;
         const isAllowedCandidate = (place) => {
+            if (excludedPoiIds.has(place.poiId))
+                return false;
             if (dismissedPoiIds.has(place.poiId))
                 return false;
             const meta = favoriteMetaByPoiId.get(place.poiId);
@@ -207,49 +220,50 @@ function createRecommendHandler(deps) {
         let candidates = [];
         let latestStale = false;
         let latestUpdatedAt = new Date().toISOString();
-        let hasMore = false;
+        let searchCanFetchMore = false;
+        let fetchSearchPage;
+        const searchResults = [];
+        const seenPoiIds = new Set();
+        const searched = [];
+        const mergePage = (result) => {
+            for (const place of result.items) {
+                if (seenPoiIds.has(place.poiId))
+                    continue;
+                seenPoiIds.add(place.poiId);
+                searched.push(place);
+            }
+        };
+        const filterSearchPool = () => searched
+            .filter(isAllowedCandidate)
+            .map(buildCandidate)
+            .filter(candidate => candidate.distanceMeters <= request.radiusMeters
+            && matchesPreference(candidate.place, request)
+            && matchesBudget(candidate.place, request.budget));
         const scene = (0, recommend_scenes_1.findRecommendScene)(request.scene);
-        if (scene?.fromFavorites && !text(request.category) && !text(request.keywords)) {
+        const isFavoritesScene = Boolean(scene?.fromFavorites && !text(request.category) && !text(request.keywords));
+        if (isFavoritesScene) {
             const allFavorites = (personalContext?.favorites ?? []).map(entry => entry.place);
             candidates = allFavorites
                 .filter(isAllowedCandidate)
                 .map(buildCandidate)
                 .filter(candidate => candidate.distanceMeters <= request.radiusMeters
                 && matchesBudget(candidate.place, request.budget));
-            hasMore = candidates.length > offset + RESULT_PAGE_SIZE;
         }
         else {
-            const fetchSearchPage = (page) => deps.searchClient.search({
+            fetchSearchPage = (page) => deps.searchClient.search({
                 ...searchFilter(request),
                 center: request.center,
                 city: '',
                 radiusMeters: request.radiusMeters,
                 ...(page > 1 ? { page } : {}),
             });
-            const seenPoiIds = new Set();
-            const searched = [];
-            const mergePage = (result) => {
-                for (const place of result.items) {
-                    if (seenPoiIds.has(place.poiId))
-                        continue;
-                    seenPoiIds.add(place.poiId);
-                    searched.push(place);
-                }
-            };
-            const filterPool = () => searched
-                .filter(isAllowedCandidate)
-                .map(buildCandidate)
-                .filter(candidate => candidate.distanceMeters <= request.radiusMeters
-                && matchesPreference(candidate.place, request)
-                && matchesBudget(candidate.place, request.budget));
-            const searchResults = [];
             searchResults.push(...await Promise.all(Array.from({ length: pageIndex }, (_, index) => fetchSearchPage(index + 1))));
             for (const result of searchResults)
                 mergePage(result);
-            candidates = filterPool();
+            candidates = filterSearchPool();
             while (searchResults.length < MAX_REQUEST_PAGE
                 && searchResults[searchResults.length - 1].items.length >= SEARCH_PAGE_SIZE
-                && candidates.length < offset + routeWindowSize) {
+                && candidates.length < sliceOffset + routeWindowSize) {
                 let result;
                 try {
                     result = await fetchSearchPage(searchResults.length + 1);
@@ -259,61 +273,120 @@ function createRecommendHandler(deps) {
                 }
                 searchResults.push(result);
                 mergePage(result);
-                candidates = filterPool();
+                candidates = filterSearchPool();
             }
             const latest = searchResults[searchResults.length - 1];
             latestStale = latest.stale;
             latestUpdatedAt = latest.sourceUpdatedAt;
-            hasMore = pageIndex < MAX_REQUEST_PAGE
-                && (candidates.length > offset + RESULT_PAGE_SIZE
-                    || latest.items.length >= SEARCH_PAGE_SIZE);
+            searchCanFetchMore = searchResults.length < MAX_REQUEST_PAGE && latest.items.length >= SEARCH_PAGE_SIZE;
         }
         const scoringReq = scoringRequestFor(request);
-        const preRanked = (0, recommendation_1.rankRecommendations)(candidates, scoringReq).slice(offset, offset + routeWindowSize);
-        const routeCandidates = preRanked.map(item => ({
-            place: item.place,
-            distanceMeters: item.distanceMeters,
-            ...(favoriteMetaByPoiId.get(item.place.poiId) ? {
-                personal: {
-                    status: favoriteMetaByPoiId.get(item.place.poiId).status,
-                    ...(favoriteMetaByPoiId.get(item.place.poiId).verdict
-                        ? { verdict: favoriteMetaByPoiId.get(item.place.poiId).verdict }
-                        : {}),
-                },
-            } : {}),
-        }));
-        const routeLocations = routeCandidates.map(candidate => candidate.place.location);
+        let allRanked = (0, recommendation_1.rankRecommendations)(candidates, scoringReq);
+        const initialSlice = allRanked.slice(sliceOffset, sliceOffset + routeWindowSize);
         const chipModes = request.travelMode === 'bicycling'
             ? ['walking', 'driving']
             : ['walking', 'driving'].filter(mode => mode !== request.travelMode);
-        const selectedCall = routeCandidates.length === 0 ? undefined
-            : request.travelMode === 'bicycling'
-                ? deps.routeClient.times(request.center, routeLocations, request.travelMode).catch(() => undefined)
-                : deps.distanceClient.times(request.center, routeLocations, request.travelMode).catch(() => undefined);
-        const chipCall = routeCandidates.length === 0
-            ? Promise.resolve({})
-            : fetchChipTimes(deps.distanceClient, request.center, routeLocations, chipModes);
-        const selectedTimes = await selectedCall;
-        const routed = selectedTimes === undefined ? routeCandidates : withRouteTimes(routeCandidates, selectedTimes, request.maxMinutes);
+        const computeTravelBatch = async (batch) => {
+            if (batch.length === 0) {
+                return {
+                    routed: [],
+                    selectedFailed: false,
+                    chipsByPoiId: new Map(),
+                };
+            }
+            const locations = batch.map(candidate => candidate.place.location);
+            const selectedCall = request.travelMode === 'bicycling'
+                ? deps.routeClient.times(request.center, locations, request.travelMode).catch(() => undefined)
+                : deps.distanceClient.times(request.center, locations, request.travelMode).catch(() => undefined);
+            const chipCall = fetchChipTimes(deps.distanceClient, request.center, locations, chipModes);
+            const [selectedTimes, chipTimes] = await Promise.all([selectedCall, chipCall]);
+            const routedBatch = selectedTimes === undefined
+                ? batch
+                : withRouteTimes(batch, selectedTimes, request.maxMinutes);
+            const batchChips = new Map();
+            batch.forEach((candidate, index) => {
+                const walkingMinutes = request.travelMode === 'walking'
+                    ? selectedTimes?.[index]
+                    : chipTimes.walking?.[index];
+                const drivingMinutes = request.travelMode === 'driving'
+                    ? selectedTimes?.[index]
+                    : chipTimes.driving?.[index];
+                batchChips.set(candidate.place.poiId, {
+                    ...(walkingMinutes === undefined ? {} : { walkingMinutes }),
+                    ...(drivingMinutes === undefined ? {} : { drivingMinutes }),
+                });
+            });
+            return {
+                routed: routedBatch,
+                selectedFailed: selectedTimes === undefined,
+                chipsByPoiId: batchChips,
+            };
+        };
+        const routedPoiIds = new Set();
+        const initialCandidates = initialSlice.map(item => {
+            routedPoiIds.add(item.place.poiId);
+            return buildCandidate(item.place);
+        });
+        const initialBatch = await computeTravelBatch(initialCandidates);
+        const routed = [...initialBatch.routed];
+        const chipsByPoiId = new Map(initialBatch.chipsByPoiId);
+        let routeFailureOccurred = initialBatch.selectedFailed;
+        // 开启 maxMinutes 时前 20 名可能被过滤到不足 10 条：最多追加 2 轮补足一页，保护 API 配额。
+        if (request.maxMinutes !== undefined && !routeFailureOccurred) {
+            for (let extraRound = 0; extraRound < 2 && routed.length < RESULT_PAGE_SIZE; extraRound++) {
+                let nextSlice = allRanked
+                    .slice(sliceOffset)
+                    .filter(item => !routedPoiIds.has(item.place.poiId))
+                    .slice(0, routeWindowSize);
+                while (nextSlice.length === 0
+                    && !isFavoritesScene
+                    && fetchSearchPage
+                    && searchResults.length < MAX_REQUEST_PAGE
+                    && searchResults[searchResults.length - 1].items.length >= SEARCH_PAGE_SIZE) {
+                    let extraPage;
+                    try {
+                        extraPage = await fetchSearchPage(searchResults.length + 1);
+                    }
+                    catch {
+                        break;
+                    }
+                    searchResults.push(extraPage);
+                    mergePage(extraPage);
+                    candidates = filterSearchPool();
+                    allRanked = (0, recommendation_1.rankRecommendations)(candidates, scoringReq);
+                    latestStale = extraPage.stale;
+                    latestUpdatedAt = extraPage.sourceUpdatedAt;
+                    searchCanFetchMore = searchResults.length < MAX_REQUEST_PAGE && extraPage.items.length >= SEARCH_PAGE_SIZE;
+                    nextSlice = allRanked
+                        .slice(sliceOffset)
+                        .filter(item => !routedPoiIds.has(item.place.poiId))
+                        .slice(0, routeWindowSize);
+                }
+                if (nextSlice.length === 0)
+                    break;
+                const extraCandidates = nextSlice.map(item => {
+                    routedPoiIds.add(item.place.poiId);
+                    return buildCandidate(item.place);
+                });
+                const extraBatch = await computeTravelBatch(extraCandidates);
+                routed.push(...extraBatch.routed);
+                for (const [poiId, times] of extraBatch.chipsByPoiId)
+                    chipsByPoiId.set(poiId, times);
+                if (extraBatch.selectedFailed) {
+                    routeFailureOccurred = true;
+                    break;
+                }
+            }
+        }
+        const hasUnroutedCandidates = allRanked.slice(sliceOffset).some(item => !routedPoiIds.has(item.place.poiId));
+        const hasMore = pageIndex < MAX_REQUEST_PAGE
+            && (routed.length > RESULT_PAGE_SIZE || hasUnroutedCandidates || searchCanFetchMore);
         const top = (0, recommendation_1.rankRecommendations)(routed, scoringReq).slice(0, RESULT_PAGE_SIZE);
         const enrichByPoiId = deps.enrichLookup && top.length > 0
             ? await deps.enrichLookup.findCachedEnrichment(top.map(item => item.place.poiId)).catch(() => new Map())
             : new Map();
-        const chipTimes = await chipCall;
-        const windowIndexByPoiId = new Map(routeCandidates.map((candidate, index) => [candidate.place.poiId, index]));
-        const chipMinutes = (item, mode) => {
-            if (request.travelMode === mode)
-                return item.travelMinutes;
-            const index = windowIndexByPoiId.get(item.place.poiId);
-            return index === undefined ? undefined : chipTimes[mode]?.[index];
-        };
         const items = top.map(item => {
-            const walkingMinutes = chipMinutes(item, 'walking');
-            const drivingMinutes = chipMinutes(item, 'driving');
-            const displayTimes = {
-                ...(walkingMinutes === undefined ? {} : { walkingMinutes }),
-                ...(drivingMinutes === undefined ? {} : { drivingMinutes }),
-            };
+            const displayTimes = chipsByPoiId.get(item.place.poiId) ?? {};
             const enrichment = item.place.enrichment ?? enrichByPoiId.get(item.place.poiId);
             return {
                 ...item,

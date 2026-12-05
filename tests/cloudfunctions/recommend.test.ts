@@ -383,6 +383,79 @@ describe('recommend cloud function', () => {
     expect(deps.searchClient.search).not.toHaveBeenCalled()
   })
 
+  it('rejects invalid excludePoiIds before external calls', async () => {
+    const deps = dependencies([])
+    const handler = createRecommendHandler(deps)
+
+    await expect(handler({ ...request, excludePoiIds: [''] })).rejects.toMatchObject({
+      code: 'INVALID_RECOMMENDATION_REQUEST',
+    })
+    await expect(handler({
+      ...request,
+      excludePoiIds: Array.from({ length: 201 }, (_, index) => `p${index}`),
+    })).rejects.toMatchObject({
+      code: 'INVALID_RECOMMENDATION_REQUEST',
+    })
+    expect(deps.searchClient.search).not.toHaveBeenCalled()
+  })
+
+  it('excludes already-shown poiIds via excludePoiIds and returns a full 10-item page without duplicates', async () => {
+    const meta = { sourceUpdatedAt: '2026-08-17T00:00:00.000Z', stale: false }
+    // 第 1 页 25 条，第 2 页夹杂与第 1 页重叠的门店以及评分更高的门店（模拟高德分页重叠/排名变动）。
+    const page1 = Array.from({ length: 25 }, (_, index) => place(index + 1))
+    const page2 = [
+      ...Array.from({ length: 10 }, (_, index) => place(index + 1, { rating: 4.9 })),
+      ...Array.from({ length: 15 }, (_, index) => place(index + 26, { rating: 4.8 })),
+    ]
+    const deps = dependencies([])
+    deps.searchClient = {
+      search: vi.fn(async (query: { page?: number }) => ({
+        ...meta,
+        items: (query.page ?? 1) === 2 ? page2 : page1,
+      })),
+    }
+    vi.mocked(deps.distanceClient.times).mockImplementation(async (_origin, destinations) =>
+      destinations.map(() => 10))
+    const handler = createRecommendHandler(deps)
+
+    const first = await handler({ ...request, page: 1 })
+    expect(first.items).toHaveLength(10)
+    const firstIds = first.items.map(item => item.place.poiId)
+
+    const second = await handler({ ...request, page: 2, excludePoiIds: firstIds })
+    expect(second.items).toHaveLength(10)
+    const secondIds = second.items.map(item => item.place.poiId)
+    expect(new Set(secondIds).size).toBe(10)
+    for (const id of secondIds) expect(firstIds).not.toContain(id)
+    expect(second.hasMore).toBe(true)
+  })
+
+  it('tops up additional candidate slices when maxMinutes filters out initial candidates', async () => {
+    const meta = { sourceUpdatedAt: '2026-08-17T00:00:00.000Z', stale: false }
+    // p01..p25 为第 1 搜索页，p26..p30 为第 2 搜索页；前 20 名中仅 p01..p03 满足 15 分钟路程，其余 17 家超时。
+    const page1 = Array.from({ length: 25 }, (_, index) => place(index + 1))
+    const page2 = Array.from({ length: 5 }, (_, index) => place(index + 26))
+    const deps = dependencies([])
+    deps.searchClient = {
+      search: vi.fn(async (query: { page?: number }) => ({
+        ...meta,
+        items: (query.page ?? 1) === 2 ? page2 : page1,
+      })),
+    }
+    // 根据候选纬度识别编号：仅 p01..p03 与 p21..p27 路程 10 分钟（共 10 家达标），其余 25 分钟超限。
+    vi.mocked(deps.distanceClient.times).mockImplementation(async (_origin, destinations) =>
+      destinations.map(dest => {
+        const index = Math.round((dest.latitude - center.latitude) / 0.0001)
+        return (index <= 3 || (index >= 21 && index <= 27)) ? 10 : 25
+      }))
+
+    const result = await createRecommendHandler(deps)({ ...request, maxMinutes: 15 })
+    expect(result.items).toHaveLength(10)
+    expect(result.items.map(item => item.place.poiId)).toEqual([
+      'p01', 'p02', 'p03', 'p21', 'p22', 'p23', 'p24', 'p25', 'p26', 'p27',
+    ])
+  })
+
   it('rejects a malformed cloud event without a naked TypeError', async () => {
     const database = { collection: vi.fn(), runTransaction: vi.fn() }
     const sdk = {

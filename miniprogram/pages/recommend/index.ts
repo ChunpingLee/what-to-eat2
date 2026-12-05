@@ -74,7 +74,7 @@ interface RecommendationData {
   radiusOptions: Array<SelectOption<number>>
   travelOptions: Array<SelectOption<TravelMode>>
   items: DisplayItem[]
-  pickedItem?: DisplayItem
+  pickedItem: DisplayItem | null
   stale: boolean
   sourceUpdatedAt: string
   errorMessage: string
@@ -115,6 +115,8 @@ interface RecommendationPage {
   lastQuery?: LastRecommendationQuery
   /** Non-reactive: last resolved center so rapid filter changes keep manual/resolved location. */
   lastCenter?: GeoPoint
+  /** Non-reactive: prevents duplicate loadMore triggers during microtask buffer flush. */
+  takingMore?: boolean
   /** Non-reactive: debounce timer for text/numeric filter inputs. */
   filterDebounceTimer?: ReturnType<typeof setTimeout>
   setData(data: Partial<RecommendationData>): void
@@ -573,6 +575,142 @@ export function createRecommendationController(deps: {
 
 const controller = createRecommendationController({ recommendPlaces })
 
+const MAX_REQUEST_PAGE = 10
+const MAX_EXCLUDE_POI_IDS = 200
+
+export interface RecommendPagerQuery {
+  input: RecommendationInput
+  center: GeoPoint
+}
+
+/** 推荐页翻页缓冲与预加载控制器：保证每次上滑优先补足一整页并提前在后台静默预取下一批。 */
+export function createRecommendPager(deps: {
+  fetchPage(request: RecommendationRequest): Promise<RecommendationResult>
+  pageSize?: number
+  maxBatchRequests?: number
+}) {
+  const pageSize = deps.pageSize ?? RECOMMEND_PAGE_SIZE
+  const maxBatchRequests = deps.maxBatchRequests ?? 3
+  let generation = 0
+  let query: (RecommendPagerQuery & { nextPage: number }) | undefined
+  let shownPoiIds = new Set<string>()
+  let buffer: DisplayItem[] = []
+  let sourceHasMore = false
+  let inFlight: Promise<void> | undefined
+
+  const remainingHasMore = () => buffer.length > 0 || sourceHasMore
+
+  const fillBuffer = async (targetCount: number, silent: boolean): Promise<void> => {
+    const gen = generation
+    if (inFlight) {
+      await inFlight
+      if (gen !== generation) return
+      if (buffer.length >= targetCount || !sourceHasMore) return
+    }
+
+    const run = (async () => {
+      for (let attempt = 0; attempt < maxBatchRequests; attempt++) {
+        if (gen !== generation || !query || !sourceHasMore || buffer.length >= targetCount || query.nextPage > MAX_REQUEST_PAGE) {
+          break
+        }
+        const requestPage = query.nextPage
+        const excludePoiIds = [
+          ...shownPoiIds,
+          ...buffer.map(item => item.poiId),
+        ].slice(-MAX_EXCLUDE_POI_IDS)
+        const result = await deps.fetchPage({
+          ...query.input,
+          center: query.center,
+          page: requestPage,
+          ...(excludePoiIds.length > 0 ? { excludePoiIds } : {}),
+        })
+        if (gen !== generation || !query) return
+        query.nextPage = requestPage + 1
+        sourceHasMore = result.hasMore === true && query.nextPage <= MAX_REQUEST_PAGE
+
+        const seen = new Set<string>([
+          ...shownPoiIds,
+          ...buffer.map(item => item.poiId),
+        ])
+        const ctx = displayCtx(query.input)
+        let appended = 0
+        for (const item of result.items) {
+          if (seen.has(item.place.poiId)) continue
+          seen.add(item.place.poiId)
+          buffer.push(toDisplayItem(item, shownPoiIds.size + buffer.length, ctx))
+          appended += 1
+        }
+        if (appended === 0 && !sourceHasMore) break
+      }
+    })()
+
+    inFlight = run
+    try {
+      await run
+    } catch (error) {
+      if (!silent) throw error
+    } finally {
+      if (inFlight === run) inFlight = undefined
+    }
+  }
+
+  return {
+    reset(nextQuery: RecommendPagerQuery, initialItems: readonly DisplayItem[], initialHasMore: boolean) {
+      generation += 1
+      query = { ...nextQuery, nextPage: 2 }
+      shownPoiIds = new Set(initialItems.map(item => item.poiId))
+      buffer = []
+      inFlight = undefined
+      sourceHasMore = initialHasMore && 2 <= MAX_REQUEST_PAGE
+    },
+
+    clear() {
+      generation += 1
+      query = undefined
+      shownPoiIds = new Set<string>()
+      buffer = []
+      inFlight = undefined
+      sourceHasMore = false
+    },
+
+    dismiss(poiId: string) {
+      if (!poiId) return
+      shownPoiIds.add(poiId)
+      buffer = buffer.filter(item => item.poiId !== poiId)
+    },
+
+    hasBuffered(): boolean {
+      return buffer.length >= pageSize || (!sourceHasMore && buffer.length > 0)
+    },
+
+    hasMore(): boolean {
+      return remainingHasMore()
+    },
+
+    prefetch(): void {
+      if (!query || !sourceHasMore || buffer.length >= pageSize || inFlight) return
+      void fillBuffer(pageSize, true)
+    },
+
+    async takeNextPage(currentCount: number): Promise<{ items: DisplayItem[]; hasMore: boolean }> {
+      if (!query) return { items: [], hasMore: false }
+      const gen = generation
+      if (buffer.length < pageSize && (sourceHasMore || inFlight)) {
+        await fillBuffer(pageSize, false)
+      }
+      if (gen !== generation) return { items: [], hasMore: false }
+      const taken = buffer.splice(0, pageSize).map((item, index) => ({
+        ...item,
+        rankIndex: currentCount + index,
+      }))
+      for (const item of taken) shownPoiIds.add(item.poiId)
+      return { items: taken, hasMore: remainingHasMore() }
+    },
+  }
+}
+
+const pager = createRecommendPager({ fetchPage: recommendPlaces })
+
 export function createRecommendationSubmitter() {
   let pending = false
   return {
@@ -609,6 +747,7 @@ const initialData: RecommendationData = {
   radiusOptions: radiusOptions(5_000),
   travelOptions: travelOptions('driving'),
   items: [],
+  pickedItem: null,
   stale: false,
   sourceUpdatedAt: '',
   errorMessage: '',
@@ -945,13 +1084,13 @@ if (typeof Page === 'function') {
     },
 
     onClosePicked(this: RecommendationPage) {
-      this.setData({ pickedItem: undefined })
+      this.setData({ pickedItem: null })
       this.getTabBar?.()?.setData({ hidden: this.data.filtersOpen })
     },
 
     onNextBatch(this: RecommendationPage) {
       if (this.data.items.length > 3) {
-        this.setData({ items: rotateBatchItems(this.data.items, 3), pickedItem: undefined })
+        this.setData({ items: rotateBatchItems(this.data.items, 3), pickedItem: null })
         this.getTabBar?.()?.setData({ hidden: this.data.filtersOpen })
         return
       }
@@ -965,10 +1104,11 @@ if (typeof Page === 'function') {
     onDismissItem(this: RecommendationPage, event: DatasetEvent) {
       const poiId = textValue(event.currentTarget.dataset.poiId)
       if (!poiId) return
+      pager.dismiss(poiId)
       const remaining = this.data.items
         .filter(item => item.poiId !== poiId)
         .map((item, index) => ({ ...item, rankIndex: index }))
-      const pickedItem = this.data.pickedItem?.poiId === poiId ? undefined : this.data.pickedItem
+      const pickedItem = this.data.pickedItem?.poiId === poiId ? null : this.data.pickedItem
       const nextStatus: RecommendationStatus = remaining.length ? 'ready' : 'empty'
       this.setData({
         items: remaining,
@@ -980,6 +1120,7 @@ if (typeof Page === 'function') {
         this.getTabBar?.()?.setData({ hidden: this.data.filtersOpen })
       }
       void dismissRecommendation(poiId, this.data.scene).catch(() => undefined)
+      pager.prefetch()
       if (remaining.length < 3 && this.data.hasMore && !this.data.loadingMore) {
         void this.loadMore()
       }
@@ -997,7 +1138,7 @@ if (typeof Page === 'function') {
           const updated = applyEnrichedPlaces(this.data.items, enriched)
           const pickedItem = this.data.pickedItem
             ? applyEnrichedPlaces([this.data.pickedItem], enriched)[0]
-            : undefined
+            : null
           this.setData({ items: updated, ...(pickedItem ? { pickedItem } : {}) })
         })
         .catch(() => undefined)
@@ -1018,8 +1159,9 @@ if (typeof Page === 'function') {
       }
       this.refreshFilterSummary()
       this.lastQuery = undefined
+      pager.clear()
       this.setData({
-        status: 'loading', items: [], pickedItem: undefined, stale: false, errorMessage: '',
+        status: 'loading', items: [], pickedItem: null, stale: false, errorMessage: '',
         hasMore: false, loadingMore: false, loadMoreError: '', widenRadiusMeters: 0,
         drawerCtaText: buildDrawerCtaText('loading', 0, false),
       })
@@ -1055,10 +1197,11 @@ if (typeof Page === 'function') {
         const items = result.items.map((item, index) => toDisplayItem(item, index, displayCtx(input)))
         const nextStatus: RecommendationStatus = items.length ? 'ready' : 'empty'
         const hasMore = result.hasMore === true
+        pager.reset({ input, center }, items, hasMore)
         this.setData({
           status: nextStatus,
           items,
-          pickedItem: undefined,
+          pickedItem: null,
           stale: result.stale,
           sourceUpdatedAt: result.sourceUpdatedAt,
           hasMore,
@@ -1067,6 +1210,7 @@ if (typeof Page === 'function') {
           ...(locationSource ? { locationSource } : {}),
         })
         this.enrichTopPlaces(items, intent)
+        pager.prefetch()
       } catch (error) {
         if (!controller.isCurrent(intent)) return
         this.setData({
@@ -1079,34 +1223,36 @@ if (typeof Page === 'function') {
 
     async loadMore(this: RecommendationPage) {
       const query = this.lastQuery
-      if (this.data.status !== 'ready' || !query || !this.data.hasMore || this.data.loadingMore) return
+      if (this.data.status !== 'ready' || !query || !this.data.hasMore || this.data.loadingMore || this.takingMore) return
       const intent = controller.currentIntent()
-      this.setData({ loadingMore: true, loadMoreError: '' })
+      this.takingMore = true
+      const buffered = pager.hasBuffered()
+      if (!buffered) {
+        this.setData({ loadingMore: true, loadMoreError: '' })
+      }
       try {
-        // 高德相邻页可能整页重复：最多连试 3 页全重复即停，等待下次上滑再试。
-        for (let attempt = 0; attempt < 3; attempt++) {
-          const page = query.page + 1
-          const result = await recommendPlaces({ ...query.input, center: query.center, page })
-          if (!controller.isCurrent(intent)) return
-          const added = appendDisplayItems(this.data.items, result.items, displayCtx(query.input))
-          query.page = page
-          const total = this.data.items.length + added.length
-          const hasMore = result.hasMore === true
-          this.setData({
-            items: [...this.data.items, ...added],
-            hasMore,
-            widenRadiusMeters: widenSuggest(hasMore, total, query.input.radiusMeters),
-            drawerCtaText: buildDrawerCtaText('ready', total, hasMore),
-          })
-          this.enrichTopPlaces(added, intent)
-          if (added.length > 0 || result.hasMore !== true) break
-        }
+        const next = await pager.takeNextPage(this.data.items.length)
+        if (!controller.isCurrent(intent)) return
+        const updatedItems = [...this.data.items, ...next.items]
+        const total = updatedItems.length
+        this.setData({
+          items: updatedItems,
+          hasMore: next.hasMore,
+          loadMoreError: '',
+          widenRadiusMeters: widenSuggest(next.hasMore, total, query.input.radiusMeters),
+          drawerCtaText: buildDrawerCtaText('ready', total, next.hasMore),
+        })
+        if (next.items.length > 0) this.enrichTopPlaces(next.items, intent)
+        pager.prefetch()
       } catch {
         if (controller.isCurrent(intent)) {
           this.setData({ loadMoreError: '加载更多失败，点击重试' })
         }
       } finally {
-        if (controller.isCurrent(intent)) this.setData({ loadingMore: false })
+        this.takingMore = false
+        if (controller.isCurrent(intent) && this.data.loadingMore) {
+          this.setData({ loadingMore: false })
+        }
       }
     },
 
@@ -1153,7 +1299,7 @@ if (typeof Page === 'function') {
       const poiId = textValue(event.currentTarget.dataset.poiId)
       if (!poiId) return
       const items = this.data.items.map(item => (
-        item.poiId === poiId ? { ...item, photoUrl: undefined } : item
+        item.poiId === poiId ? { ...item, photoUrl: '' } : item
       ))
       this.setData({ items })
     },

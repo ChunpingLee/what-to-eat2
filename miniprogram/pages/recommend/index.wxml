@@ -55,7 +55,7 @@
     <view class="card picked-modal" catchtap="onStopPropagation">
       <view class="picked-head">
         <view class="picked-badge">✨ 就决定吃这家了</view>
-        <button class="picked-close" bindtap="onClosePicked">✕</button>
+        <button class="picked-close" catchtap="onClosePicked" aria-label="关闭">✕</button>
       </view>
       <view class="picked-name">{{pickedItem.place.name}}</view>
       <view class="picked-meta">{{pickedItem.metaText}}<text wx:if="{{pickedItem.costText}}"> · {{pickedItem.costText}}</text></view>
