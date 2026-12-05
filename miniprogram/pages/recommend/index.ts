@@ -18,6 +18,7 @@ import {
 } from '../../services/cloud'
 import { chooseManualLocation, getCurrentLocation } from '../../services/location'
 import { readTheme, syncPageTheme, type ThemeId } from '../../services/theme'
+import { buildShareDetailPath } from '../../shared/share'
 import { categoryEmoji, formatDistanceLabel, normalizePhotoUrl } from '../home/controller'
 
 type RecommendationStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'locationRequired' | 'error'
@@ -43,6 +44,7 @@ interface DisplayBars {
 
 export interface DisplayItem extends RecommendationItem, DisplayBars {
   poiId: string
+  detailPath: string
   added: boolean
   rankIndex: number
   scorePct: number
@@ -55,6 +57,14 @@ export interface DisplayItem extends RecommendationItem, DisplayBars {
   oneLiner?: string
   signatureDishes: string[]
   enrichTags: string[]
+}
+
+export interface DiceFaceItem {
+  poiId: string
+  shortName: string
+  emoji: string
+  photoUrl?: string
+  costText?: string
 }
 
 interface RecommendationData {
@@ -75,6 +85,13 @@ interface RecommendationData {
   travelOptions: Array<SelectOption<TravelMode>>
   items: DisplayItem[]
   pickedItem: DisplayItem | null
+  pickModalOpen: boolean
+  pickRolling: boolean
+  diceFaces: DiceFaceItem[]
+  diceTransform: string
+  diceLanded: boolean
+  rollingPreviewName: string
+  rollingPreviewMeta: string
   stale: boolean
   sourceUpdatedAt: string
   errorMessage: string
@@ -117,6 +134,13 @@ interface RecommendationPage {
   lastCenter?: GeoPoint
   /** Non-reactive: prevents duplicate loadMore triggers during microtask buffer flush. */
   takingMore?: boolean
+  /** Non-reactive: monotonic sequence and timers for 3D dice pick animation. */
+  pickRollSeq?: number
+  diceRot?: { x: number; y: number }
+  pickRollDelayTimer?: ReturnType<typeof setTimeout>
+  pickSettleTimer?: ReturnType<typeof setTimeout>
+  pickFinishTimer?: ReturnType<typeof setTimeout>
+  pickPreviewTimer?: ReturnType<typeof setInterval>
   /** Non-reactive: debounce timer for text/numeric filter inputs. */
   filterDebounceTimer?: ReturnType<typeof setTimeout>
   setData(data: Partial<RecommendationData>): void
@@ -127,6 +151,7 @@ interface RecommendationPage {
   onUnload(): void
   onReachBottom(): void
   clearFilterDebounce(): void
+  clearPickTimers(): void
   refreshOnFilterChange(): void
   scheduleFilterRefresh(delayMs?: number): void
   onFilterInputCommit(): void
@@ -466,6 +491,7 @@ export function toDisplayItem(
     ...bars,
     ...enrichmentDisplay(item.place),
     poiId: item.place.poiId,
+    detailPath: buildShareDetailPath(item.place.poiId),
     added: false,
     rankIndex,
     scorePct: Math.round(item.score),
@@ -508,6 +534,85 @@ export function pickRandomItem(
     : items
   const index = Math.min(pool.length - 1, Math.max(0, Math.floor(randomFn() * pool.length)))
   return pool[index]
+}
+
+export const DICE_FACE_ROTATIONS: ReadonlyArray<{ x: number; y: number }> = [
+  { x: 0, y: 0 },     // 0 front: 🍜 面食
+  { x: 0, y: 180 },   // 1 back:  🍲 简餐/火锅
+  { x: 0, y: -90 },   // 2 right: 🍢 烧烤
+  { x: 0, y: 90 },    // 3 left:  🥩 烤肉
+  { x: -90, y: 0 },   // 4 top:   🍣 日料
+  { x: 90, y: 0 },    // 5 bottom: 🍔 汉堡/西餐
+]
+
+export function diceFaceForPlace(place: Place): number {
+  const haystack = `${place.name} ${(place.categories ?? []).join(' ')} ${(place.tags ?? []).join(' ')}`
+    .toLocaleLowerCase('zh-CN')
+  if (/日料|日本料理|寿司|刺身|居酒屋|omakase/.test(haystack)) return 4
+  if (/烤肉|牛排|和牛/.test(haystack)) return 3
+  if (/烧烤|烤串|撸串|小龙虾|大排档/.test(haystack)) return 2
+  if (/汉堡|披萨|炸鸡|西餐|快餐|麦当劳|肯德基|burger/.test(haystack)) return 5
+  if (/火锅|麻辣烫|串串|炖|简餐|盖浇|炒菜|川菜|粤菜|湘菜/.test(haystack)) return 1
+  if (/面|拉面|米线|粉|馄饨|饺/.test(haystack)) return 0
+  let hash = 0
+  for (let i = 0; i < place.poiId.length; i++) hash = (hash + place.poiId.charCodeAt(i)) % 6
+  return hash
+}
+
+export function computeDiceTargetRotation(
+  current: { x: number; y: number },
+  faceIndex: number,
+): { x: number; y: number; transform: string } {
+  const safeIdx = ((Math.trunc(faceIndex) % 6) + 6) % 6
+  const target = DICE_FACE_ROTATIONS[safeIdx]
+  const curXMod = ((current.x % 360) + 360) % 360
+  const curYMod = ((current.y % 360) + 360) % 360
+  const targetXMod = ((target.x % 360) + 360) % 360
+  const targetYMod = ((target.y % 360) + 360) % 360
+  const x = current.x + 2 * 360 + ((targetXMod - curXMod + 360) % 360)
+  const y = current.y + 3 * 360 + ((targetYMod - curYMod + 360) % 360)
+  return { x, y, transform: `rotateX(${x}deg) rotateY(${y}deg)` }
+}
+
+/** 生成骰子面展示用的短店名：去掉末尾括号分店后缀并限制在 7 字内。 */
+export function shortDiceName(name: string): string {
+  const trimmed = name.trim()
+  const base = trimmed.replace(/[（(][^()（）]{1,20}[)）]\s*$/, '').trim()
+  const clean = base.length >= 2 ? base : trimmed
+  return clean.length > 7 ? `${clean.slice(0, 6)}…` : clean
+}
+
+function toDiceFaceItem(item: DisplayItem): DiceFaceItem {
+  return {
+    poiId: item.poiId,
+    shortName: shortDiceName(item.place.name),
+    emoji: item.coverEmoji,
+    ...(item.photoUrl ? { photoUrl: item.photoUrl } : {}),
+    ...(item.costText ? { costText: item.costText } : {}),
+  }
+}
+
+/** 策略 1：从全量候选中公平抽出 winner 后，动态选取其余 5 家陪跑餐厅贴满 6 面骰子。 */
+export function buildDiceFaces(
+  items: readonly DisplayItem[],
+  winner: DisplayItem,
+  randomFn: () => number = Math.random,
+): { faces: DiceFaceItem[]; winnerFaceIndex: number } {
+  const winnerFaceIndex = Math.min(5, Math.max(0, Math.floor(randomFn() * 6)))
+  const others = items.filter(item => item.poiId !== winner.poiId)
+  for (let i = others.length - 1; i > 0; i--) {
+    const j = Math.min(i, Math.max(0, Math.floor(randomFn() * (i + 1))))
+    ;[others[i], others[j]] = [others[j], others[i]]
+  }
+  const fillerPool = [...others, winner]
+  let fillerCursor = 0
+  const faces: DiceFaceItem[] = Array.from({ length: 6 }, (_, idx) => {
+    if (idx === winnerFaceIndex) return toDiceFaceItem(winner)
+    const source = fillerPool[fillerCursor % fillerPool.length]
+    fillerCursor += 1
+    return toDiceFaceItem(source)
+  })
+  return { faces, winnerFaceIndex }
 }
 
 /** 换一批：把当前靠前的 batchSize 家移到后面，让后面的候选餐厅立刻顶到首屏。 */
@@ -748,6 +853,13 @@ const initialData: RecommendationData = {
   travelOptions: travelOptions('driving'),
   items: [],
   pickedItem: null,
+  pickModalOpen: false,
+  pickRolling: false,
+  diceFaces: [],
+  diceTransform: 'rotateX(-16deg) rotateY(22deg)',
+  diceLanded: false,
+  rollingPreviewName: '',
+  rollingPreviewMeta: '',
   stale: false,
   sourceUpdatedAt: '',
   errorMessage: '',
@@ -803,15 +915,17 @@ if (typeof Page === 'function') {
 
     onShow(this: RecommendationPage) {
       const theme = syncPageTheme(this)
-      this.getTabBar?.()?.setData({ selected: 1, hidden: this.data.filtersOpen || Boolean(this.data.pickedItem), theme })
+      this.getTabBar?.()?.setData({ selected: 1, hidden: this.data.filtersOpen || this.data.pickModalOpen, theme })
     },
 
     onHide(this: RecommendationPage) {
+      this.clearPickTimers()
       this.getTabBar?.()?.setData({ hidden: false })
     },
 
     onUnload(this: RecommendationPage) {
       this.clearFilterDebounce()
+      this.clearPickTimers()
       this.getTabBar?.()?.setData({ hidden: false })
     },
 
@@ -823,6 +937,26 @@ if (typeof Page === 'function') {
       if (this.filterDebounceTimer !== undefined) {
         clearTimeout(this.filterDebounceTimer)
         this.filterDebounceTimer = undefined
+      }
+    },
+
+    clearPickTimers(this: RecommendationPage) {
+      this.pickRollSeq = (this.pickRollSeq ?? 0) + 1
+      if (this.pickRollDelayTimer !== undefined) {
+        clearTimeout(this.pickRollDelayTimer)
+        this.pickRollDelayTimer = undefined
+      }
+      if (this.pickSettleTimer !== undefined) {
+        clearTimeout(this.pickSettleTimer)
+        this.pickSettleTimer = undefined
+      }
+      if (this.pickFinishTimer !== undefined) {
+        clearTimeout(this.pickFinishTimer)
+        this.pickFinishTimer = undefined
+      }
+      if (this.pickPreviewTimer !== undefined) {
+        clearInterval(this.pickPreviewTimer)
+        this.pickPreviewTimer = undefined
       }
     },
 
@@ -916,7 +1050,7 @@ if (typeof Page === 'function') {
       }
       this.refreshFilterSummary()
       this.setData({ filtersOpen: open })
-      this.getTabBar?.()?.setData({ hidden: open || Boolean(this.data.pickedItem) })
+      this.getTabBar?.()?.setData({ hidden: open || this.data.pickModalOpen })
     },
 
     onToggleFilters(this: RecommendationPage) {
@@ -1076,21 +1210,108 @@ if (typeof Page === 'function') {
     },
 
     onPickRandom(this: RecommendationPage) {
+      if (this.data.pickRolling) return
       const chosen = pickRandomItem(this.data.items, this.data.pickedItem?.poiId)
       if (!chosen) return
-      this.setData({ pickedItem: chosen })
+      this.clearPickTimers()
+      const seq = (this.pickRollSeq = (this.pickRollSeq ?? 0) + 1)
+      const { faces, winnerFaceIndex } = buildDiceFaces(this.data.items, chosen)
+      const startRot = this.diceRot ?? { x: -16, y: 22 }
+      const nextRot = computeDiceTargetRotation(startRot, winnerFaceIndex)
+      this.diceRot = { x: nextRot.x, y: nextRot.y }
+
+      wx.vibrateShort?.({ type: 'light', fail: () => undefined })
+
+      const pool = this.data.items
+      let previewCursor = 0
+      const updatePreview = () => {
+        if (!pool.length) return
+        const sample = pool[previewCursor % pool.length]
+        previewCursor += 1
+        this.setData({
+          rollingPreviewName: `${sample.coverEmoji} ${sample.place.name}`,
+          rollingPreviewMeta: sample.costText ? `${sample.metaText} · ${sample.costText}` : sample.metaText,
+        })
+      }
+
+      this.setData({
+        pickModalOpen: true,
+        pickRolling: true,
+        diceFaces: faces,
+        diceLanded: false,
+        pickedItem: null,
+        diceTransform: `rotateX(${startRot.x}deg) rotateY(${startRot.y}deg)`,
+        rollingPreviewName: `${chosen.coverEmoji} ${chosen.place.name}`,
+        rollingPreviewMeta: chosen.costText ? `${chosen.metaText} · ${chosen.costText}` : chosen.metaText,
+      })
+
       this.getTabBar?.()?.setData({ hidden: true })
-      void pickRecommendation(chosen.poiId, this.data.scene).catch(() => undefined)
+      this.pickRollDelayTimer = setTimeout(() => {
+        this.pickRollDelayTimer = undefined
+        if (seq !== this.pickRollSeq || !this.data.pickModalOpen) return
+        this.setData({ diceTransform: nextRot.transform })
+      }, 40)
+
+      this.pickPreviewTimer = setInterval(() => {
+        if (seq !== this.pickRollSeq || !this.data.pickModalOpen) return
+        updatePreview()
+      }, 120)
+
+      this.pickSettleTimer = setTimeout(() => {
+        this.pickSettleTimer = undefined
+        if (this.pickPreviewTimer !== undefined) {
+          clearInterval(this.pickPreviewTimer)
+          this.pickPreviewTimer = undefined
+        }
+        if (seq !== this.pickRollSeq || !this.data.pickModalOpen) return
+        this.setData({
+          diceLanded: true,
+          rollingPreviewName: `🎯 ${chosen.coverEmoji} ${chosen.place.name}`,
+          rollingPreviewMeta: chosen.costText ? `${chosen.metaText} · ${chosen.costText}` : chosen.metaText,
+        })
+      }, 1140)
+
+      this.pickFinishTimer = setTimeout(() => {
+        this.pickFinishTimer = undefined
+        if (seq !== this.pickRollSeq || !this.data.pickModalOpen) return
+        wx.vibrateShort?.({ type: 'medium', fail: () => undefined })
+        this.setData({
+          pickRolling: false,
+          pickedItem: chosen,
+          rollingPreviewName: '',
+          rollingPreviewMeta: '',
+        })
+        void pickRecommendation(chosen.poiId, this.data.scene).catch(() => undefined)
+      }, 1380)
     },
 
     onClosePicked(this: RecommendationPage) {
-      this.setData({ pickedItem: null })
+      this.clearPickTimers()
+      this.setData({
+        pickModalOpen: false,
+        pickRolling: false,
+        diceFaces: [],
+        diceLanded: false,
+        pickedItem: null,
+        rollingPreviewName: '',
+        rollingPreviewMeta: '',
+      })
       this.getTabBar?.()?.setData({ hidden: this.data.filtersOpen })
     },
 
     onNextBatch(this: RecommendationPage) {
       if (this.data.items.length > 3) {
-        this.setData({ items: rotateBatchItems(this.data.items, 3), pickedItem: null })
+        this.clearPickTimers()
+        this.setData({
+          items: rotateBatchItems(this.data.items, 3),
+          pickModalOpen: false,
+          pickRolling: false,
+          diceFaces: [],
+          diceLanded: false,
+          pickedItem: null,
+          rollingPreviewName: '',
+          rollingPreviewMeta: '',
+        })
         this.getTabBar?.()?.setData({ hidden: this.data.filtersOpen })
         return
       }
@@ -1108,15 +1329,20 @@ if (typeof Page === 'function') {
       const remaining = this.data.items
         .filter(item => item.poiId !== poiId)
         .map((item, index) => ({ ...item, rankIndex: index }))
-      const pickedItem = this.data.pickedItem?.poiId === poiId ? null : this.data.pickedItem
+      const dismissingPicked = this.data.pickedItem?.poiId === poiId
+      if (dismissingPicked) this.clearPickTimers()
+      const pickedItem = dismissingPicked ? null : this.data.pickedItem
+      const pickModalOpen = dismissingPicked ? false : this.data.pickModalOpen
       const nextStatus: RecommendationStatus = remaining.length ? 'ready' : 'empty'
       this.setData({
         items: remaining,
         pickedItem,
+        pickModalOpen,
+        ...(dismissingPicked ? { pickRolling: false, diceFaces: [], diceLanded: false, rollingPreviewName: '', rollingPreviewMeta: '' } : {}),
         status: nextStatus,
         drawerCtaText: buildDrawerCtaText(nextStatus, remaining.length, this.data.hasMore),
       })
-      if (!pickedItem) {
+      if (!pickModalOpen) {
         this.getTabBar?.()?.setData({ hidden: this.data.filtersOpen })
       }
       void dismissRecommendation(poiId, this.data.scene).catch(() => undefined)
@@ -1159,9 +1385,12 @@ if (typeof Page === 'function') {
       }
       this.refreshFilterSummary()
       this.lastQuery = undefined
+      this.clearPickTimers()
       pager.clear()
       this.setData({
-        status: 'loading', items: [], pickedItem: null, stale: false, errorMessage: '',
+        status: 'loading', items: [], pickedItem: null,
+        pickModalOpen: false, pickRolling: false, diceFaces: [], diceLanded: false, rollingPreviewName: '', rollingPreviewMeta: '',
+        stale: false, errorMessage: '',
         hasMore: false, loadingMore: false, loadMoreError: '', widenRadiusMeters: 0,
         drawerCtaText: buildDrawerCtaText('loading', 0, false),
       })
@@ -1301,7 +1530,17 @@ if (typeof Page === 'function') {
       const items = this.data.items.map(item => (
         item.poiId === poiId ? { ...item, photoUrl: '' } : item
       ))
-      this.setData({ items })
+      const pickedItem = this.data.pickedItem?.poiId === poiId
+        ? { ...this.data.pickedItem, photoUrl: '' }
+        : undefined
+      const diceFaces = this.data.diceFaces.some(face => face.poiId === poiId)
+        ? this.data.diceFaces.map(face => (face.poiId === poiId ? { ...face, photoUrl: '' } : face))
+        : undefined
+      this.setData({
+        items,
+        ...(pickedItem ? { pickedItem } : {}),
+        ...(diceFaces ? { diceFaces } : {}),
+      })
     },
   })
 }

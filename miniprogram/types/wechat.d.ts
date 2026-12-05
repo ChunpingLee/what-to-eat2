@@ -53,6 +53,10 @@ declare const wx: {
     address?: string
     scale?: number
   }): void
+  vibrateShort?(options: {
+    type?: 'heavy' | 'medium' | 'light'
+    fail?(error: unknown): void
+  }): void
   chooseMedia(options: {
     count?: number
     mediaType?: Array<'image' | 'video'>

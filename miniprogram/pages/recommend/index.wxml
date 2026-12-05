@@ -51,21 +51,104 @@
     </button>
   </view>
 
-  <view wx:if="{{pickedItem}}" class="pick-mask" catchtap="onClosePicked">
+  <view wx:if="{{pickModalOpen}}" class="pick-mask" catchtap="onClosePicked">
     <view class="card picked-modal" catchtap="onStopPropagation">
       <view class="picked-head">
-        <view class="picked-badge">✨ 就决定吃这家了</view>
+        <view class="picked-badge">{{pickRolling ? '🎲 巨型餐厅魔方翻滚中…' : '✨ 骰子停稳 · 就决定吃这家了'}}</view>
         <button class="picked-close" catchtap="onClosePicked" aria-label="关闭">✕</button>
       </view>
-      <view class="picked-name">{{pickedItem.place.name}}</view>
-      <view class="picked-meta">{{pickedItem.metaText}}<text wx:if="{{pickedItem.costText}}"> · {{pickedItem.costText}}</text></view>
-      <view wx:if="{{pickedItem.oneLiner}}" class="picked-liner">{{pickedItem.oneLiner}}</view>
-      <view wx:if="{{pickedItem.signatureDishes.length}}" class="enrich-chips">
-        <text wx:for="{{pickedItem.signatureDishes}}" wx:for-item="dish" wx:key="*this" class="dish-chip">{{dish}}</text>
+
+      <view wx:if="{{pickRolling}}" class="dice-stage-xl">
+        <view class="dice-ring active"></view>
+        <view class="dice-scene-xl">
+          <view class="dice-cube-xl {{diceLanded ? 'landed' : ''}}" style="transform: {{diceTransform}};">
+            <view class="dice-face-xl face-front">
+              <image wx:if="{{diceFaces[0].photoUrl}}" class="dice-face-photo" src="{{diceFaces[0].photoUrl}}" mode="aspectFill" data-poi-id="{{diceFaces[0].poiId}}" binderror="onPhotoError" />
+              <view wx:else class="dice-face-photo dice-face-photo-empty">{{diceFaces[0].emoji}}</view>
+              <view class="dice-face-name">{{diceFaces[0].shortName}}</view>
+              <view wx:if="{{diceFaces[0].costText}}" class="dice-face-cost">{{diceFaces[0].costText}}</view>
+            </view>
+            <view class="dice-face-xl face-back">
+              <image wx:if="{{diceFaces[1].photoUrl}}" class="dice-face-photo" src="{{diceFaces[1].photoUrl}}" mode="aspectFill" data-poi-id="{{diceFaces[1].poiId}}" binderror="onPhotoError" />
+              <view wx:else class="dice-face-photo dice-face-photo-empty">{{diceFaces[1].emoji}}</view>
+              <view class="dice-face-name">{{diceFaces[1].shortName}}</view>
+              <view wx:if="{{diceFaces[1].costText}}" class="dice-face-cost">{{diceFaces[1].costText}}</view>
+            </view>
+            <view class="dice-face-xl face-right">
+              <image wx:if="{{diceFaces[2].photoUrl}}" class="dice-face-photo" src="{{diceFaces[2].photoUrl}}" mode="aspectFill" data-poi-id="{{diceFaces[2].poiId}}" binderror="onPhotoError" />
+              <view wx:else class="dice-face-photo dice-face-photo-empty">{{diceFaces[2].emoji}}</view>
+              <view class="dice-face-name">{{diceFaces[2].shortName}}</view>
+              <view wx:if="{{diceFaces[2].costText}}" class="dice-face-cost">{{diceFaces[2].costText}}</view>
+            </view>
+            <view class="dice-face-xl face-left">
+              <image wx:if="{{diceFaces[3].photoUrl}}" class="dice-face-photo" src="{{diceFaces[3].photoUrl}}" mode="aspectFill" data-poi-id="{{diceFaces[3].poiId}}" binderror="onPhotoError" />
+              <view wx:else class="dice-face-photo dice-face-photo-empty">{{diceFaces[3].emoji}}</view>
+              <view class="dice-face-name">{{diceFaces[3].shortName}}</view>
+              <view wx:if="{{diceFaces[3].costText}}" class="dice-face-cost">{{diceFaces[3].costText}}</view>
+            </view>
+            <view class="dice-face-xl face-top">
+              <image wx:if="{{diceFaces[4].photoUrl}}" class="dice-face-photo" src="{{diceFaces[4].photoUrl}}" mode="aspectFill" data-poi-id="{{diceFaces[4].poiId}}" binderror="onPhotoError" />
+              <view wx:else class="dice-face-photo dice-face-photo-empty">{{diceFaces[4].emoji}}</view>
+              <view class="dice-face-name">{{diceFaces[4].shortName}}</view>
+              <view wx:if="{{diceFaces[4].costText}}" class="dice-face-cost">{{diceFaces[4].costText}}</view>
+            </view>
+            <view class="dice-face-xl face-bottom">
+              <image wx:if="{{diceFaces[5].photoUrl}}" class="dice-face-photo" src="{{diceFaces[5].photoUrl}}" mode="aspectFill" data-poi-id="{{diceFaces[5].poiId}}" binderror="onPhotoError" />
+              <view wx:else class="dice-face-photo dice-face-photo-empty">{{diceFaces[5].emoji}}</view>
+              <view class="dice-face-name">{{diceFaces[5].shortName}}</view>
+              <view wx:if="{{diceFaces[5].costText}}" class="dice-face-cost">{{diceFaces[5].costText}}</view>
+            </view>
+          </view>
+        </view>
+        <view class="dice-shadow {{diceLanded ? '' : 'active'}}"></view>
+        <view class="rolling-pill">
+          <view class="rolling-name">{{rollingPreviewName || '正在随机抽取附近好店…'}}</view>
+          <view wx:if="{{rollingPreviewMeta}}" class="rolling-meta">{{rollingPreviewMeta}}</view>
+        </view>
       </view>
+
+      <view wx:elif="{{pickedItem}}" class="picked-reveal">
+        <navigator url="{{pickedItem.detailPath}}" class="picked-hero">
+          <view class="picked-hero-top">
+            <view class="picked-hero-badge">🎲 天选餐厅</view>
+            <view class="picked-hero-score">匹配 {{pickedItem.scorePct}}%</view>
+          </view>
+          <view class="picked-hero-body">
+            <view class="picked-hero-main">
+              <view class="picked-hero-name">{{pickedItem.place.name}}</view>
+              <view class="picked-hero-facts">
+                <text class="picked-hero-fact">{{pickedItem.metaText}}</text>
+                <text wx:if="{{pickedItem.costText}}" class="picked-hero-fact">{{pickedItem.costText}}</text>
+                <text wx:if="{{pickedItem.place.rating}}" class="picked-hero-fact">★ {{pickedItem.place.rating}}</text>
+              </view>
+              <view class="picked-hero-address-row">
+                <text class="picked-hero-address">{{pickedItem.place.address || '查看门店详情与推荐菜'}}</text>
+                <text class="picked-hero-link">详情 ›</text>
+              </view>
+            </view>
+            <image wx:if="{{pickedItem.photoUrl}}" class="picked-hero-photo" src="{{pickedItem.photoUrl}}" mode="aspectFill" data-poi-id="{{pickedItem.poiId}}" binderror="onPhotoError" />
+            <view wx:else class="picked-hero-photo picked-hero-photo-empty">{{pickedItem.coverEmoji}}</view>
+          </view>
+          <view wx:if="{{pickedItem.oneLiner || pickedItem.signatureDishes.length}}" class="picked-hero-note">
+            <view wx:if="{{pickedItem.oneLiner}}" class="picked-hero-liner">{{pickedItem.oneLiner}}</view>
+            <view wx:if="{{pickedItem.signatureDishes.length}}" class="picked-hero-dishes">
+              <text wx:for="{{pickedItem.signatureDishes}}" wx:for-item="dish" wx:key="*this" class="picked-hero-dish">{{dish}}</text>
+            </view>
+          </view>
+        </navigator>
+
+        <view wx:if="{{pickedItem.walkText || pickedItem.driveText}}" class="picked-travel">
+          <text wx:if="{{pickedItem.walkText}}" class="travel-chip">{{pickedItem.walkText}}</text>
+          <text wx:if="{{pickedItem.driveText}}" class="travel-chip">{{pickedItem.driveText}}</text>
+        </view>
+      </view>
+
       <view class="picked-actions">
-        <button class="btn-primary picked-go" data-latitude="{{pickedItem.place.location.latitude}}" data-longitude="{{pickedItem.place.location.longitude}}" data-name="{{pickedItem.place.name}}" data-address="{{pickedItem.place.address || ''}}" bindtap="onOpenLocation">立刻出发</button>
-        <button class="btn-ghost picked-reroll" bindtap="onPickRandom">再抽一家</button>
+        <button wx:if="{{pickRolling}}" class="btn-primary picked-go picked-go-rolling" disabled>🎲 魔方即将停稳…</button>
+        <block wx:elif="{{pickedItem}}">
+          <button class="btn-primary picked-go" data-latitude="{{pickedItem.place.location.latitude}}" data-longitude="{{pickedItem.place.location.longitude}}" data-name="{{pickedItem.place.name}}" data-address="{{pickedItem.place.address || ''}}" bindtap="onOpenLocation">🗺 立刻出发</button>
+          <button class="btn-ghost picked-reroll" bindtap="onPickRandom">🎲 再摇一次</button>
+        </block>
       </view>
     </view>
   </view>

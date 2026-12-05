@@ -4,8 +4,13 @@ import { describe, expect, it, vi } from 'vitest'
 import type { RecommendationItem } from '../../cloudfunctions/recommend/index'
 import type { RecommendationRequest } from '../../src/domain/recommendation'
 import {
+  DICE_FACE_ROTATIONS,
+  buildDiceFaces,
   buildRecommendationInput,
+  computeDiceTargetRotation,
   createRecommendPager,
+  diceFaceForPlace,
+  shortDiceName,
   toDisplayItem,
   type DisplayItem,
 } from '../../miniprogram/pages/recommend/index'
@@ -179,12 +184,65 @@ describe('recommend pager & prefetch controller', () => {
     expect(next.items).toHaveLength(9)
   })
 
-  it('clears pickedItem modal using null (not undefined) and binds catchtap on close button', () => {
+  it('maps restaurant categories to 3D dice faces and computes multi-turn forward target rotations', () => {
+    expect(diceFaceForPlace({ poiId: 'p1', name: '一真拉面', location: center, categories: ['拉面'] })).toBe(0)
+    expect(diceFaceForPlace({ poiId: 'p2', name: '懂你吉林烧烤', location: center, categories: ['烧烤'] })).toBe(2)
+    expect(diceFaceForPlace({ poiId: 'p3', name: '西塔老太太泥炉烤肉', location: center, categories: ['烤肉'] })).toBe(3)
+    expect(diceFaceForPlace({ poiId: 'p4', name: '鮨小野', location: center, categories: ['日本料理'] })).toBe(4)
+    expect(diceFaceForPlace({ poiId: 'p5', name: '磁食汉堡', location: center, categories: ['汉堡'] })).toBe(5)
+    expect(diceFaceForPlace({ poiId: 'p6', name: '蛮仔饭庄', location: center, categories: ['快餐'] })).toBe(5)
+    const fallbackFace = diceFaceForPlace({ poiId: 'unknown-poi', name: '家常菜馆', location: center })
+    expect(fallbackFace).toBeGreaterThanOrEqual(0)
+    expect(fallbackFace).toBeLessThan(6)
+
+    const start = { x: -18, y: 24 }
+    const first = computeDiceTargetRotation(start, 4)
+    expect(first.x - start.x).toBeGreaterThanOrEqual(720)
+    expect(first.y - start.y).toBeGreaterThanOrEqual(1080)
+    expect(((first.x % 360) + 360) % 360).toBe(((DICE_FACE_ROTATIONS[4].x % 360) + 360) % 360)
+    expect(((first.y % 360) + 360) % 360).toBe(((DICE_FACE_ROTATIONS[4].y % 360) + 360) % 360)
+    expect(first.transform).toBe(`rotateX(${first.x}deg) rotateY(${first.y}deg)`)
+
+    const second = computeDiceTargetRotation({ x: first.x, y: first.y }, 2)
+    expect(second.x - first.x).toBeGreaterThanOrEqual(720)
+    expect(second.y - first.y).toBeGreaterThanOrEqual(1080)
+    expect(((second.x % 360) + 360) % 360).toBe(((DICE_FACE_ROTATIONS[2].x % 360) + 360) % 360)
+    expect(((second.y % 360) + 360) % 360).toBe(((DICE_FACE_ROTATIONS[2].y % 360) + 360) % 360)
+  })
+
+  it('builds 6 dynamic restaurant dice faces from full pool and formats short store names', () => {
+    expect(shortDiceName('懂你吉林烧烤·小龙虾(广兰路店)')).toBe('懂你吉林烧烤…')
+    expect(shortDiceName('蛮仔饭庄(香楠路店)')).toBe('蛮仔饭庄')
+    expect(shortDiceName('火锅(东)')).toBe('火锅')
+
+    const items = displayItems(1, 10)
+    const winner = items[7]
+    const built = buildDiceFaces(items, winner, () => 0.4)
+    expect(built.faces).toHaveLength(6)
+    expect(built.winnerFaceIndex).toBe(2)
+    expect(built.faces[built.winnerFaceIndex].poiId).toBe(winner.poiId)
+    expect(new Set(built.faces.map(f => f.poiId)).size).toBe(6)
+
+    // 当候选题少于 6 家时也能补满 6 面。
+    const tiny = buildDiceFaces(displayItems(1, 2), items[1], () => 0)
+    expect(tiny.faces).toHaveLength(6)
+    expect(tiny.faces[tiny.winnerFaceIndex].poiId).toBe(items[1].poiId)
+  })
+
+  it('clears pickedItem modal using null (not undefined), binds catchtap close, and shows Hero card with giant 3D dice', () => {
     const tsSource = readFileSync(resolve(process.cwd(), 'miniprogram/pages/recommend/index.ts'), 'utf8')
     const wxmlSource = readFileSync(resolve(process.cwd(), 'miniprogram/pages/recommend/index.wxml'), 'utf8')
 
     expect(tsSource).toContain('pickedItem: null')
     expect(tsSource).not.toMatch(/setData\(\{[^}]*pickedItem:\s*undefined/)
     expect(wxmlSource).toContain('class="picked-close" catchtap="onClosePicked"')
+    expect(wxmlSource).toContain('class="dice-cube-xl')
+    for (let i = 0; i < 6; i++) expect(wxmlSource).toContain(`diceFaces[${i}]`)
+    expect(wxmlSource).toContain('class="picked-hero"')
+    expect(wxmlSource).toContain('class="picked-hero-photo"')
+    expect(wxmlSource).toContain('pickedItem.metaText')
+    expect(wxmlSource).toContain('pickedItem.costText')
+    expect(wxmlSource).toContain('pickedItem.place.rating')
+    expect(wxmlSource).toContain('pickedItem.detailPath')
   })
 })
