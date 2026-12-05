@@ -4,15 +4,76 @@
 
 门店公共数据基于高德 Web 服务 API 与可选腾讯位置服务融合，公共特征由后台按需结构化整理并强缓存复用。不读取美团/大众点评账号收藏，不抓取任何非公开榜单，不做公开 UGC 社区。
 
-## 功能特性
+## 界面预览
 
-- **收藏优先首页**：附近收藏严格按距离升序排列；支持列表/地图双视图、全部/想去吃/红榜/避雷状态筛选与全部/1/3/5/10 公里范围切换；本地非敏感展示快照实现冷启动秒开与后台静默刷新。
-- **自动城市与全城搜店**：结合逆地理编码自动填充当前城市，支持按门店名/关键词全城检索与同名多分店批量勾选收藏。
-- **AI 截图 / 文案 / 链接多维导入**：支持相册截图多模态识别（解析后即时删除临时云端图片）、长文案提取以及美团/大众点评/高德分享链接白名单安全解析，一键入库并自动预填推荐菜与理由。
-- **场景化「帮你挑」**：8 大日常决策场景（午饭快吃、一个人吃、犒劳自己、朋友聚餐、约会氛围、深夜觅食、想吃里挑、随机盲盒）、顶部快捷胶囊（范围/出行/预算）+ 底部半屏抽屉、「不想吃」屏蔽、「换一批」、「🎲 替我拍板」以及异步公共招牌菜/口碑特征富化。
-- **完整个人美食资产**：详情页清晰区隔「公开门店信息」与「仅本人可见的我的美食笔记」；「我的」页展示个人想吃/已打卡/红榜/避雷资产统计。
-- **单店脱敏分享与账号注销**：分享路径仅携带 `v=1` 和 `poiId`；设置页二次确认后以事务锁 + 分页删除清除云端全部个人数据并同步清理本地快照与主题偏好。
-- **V3 双主题与流线型交互**：提供「暖纸杂志 / 多巴胺贴纸」两套完整主题视觉一键即时切换；瘦身胶囊悬浮底栏、一体单行搜店栏、详情/批量入库吸底操作栏及弹出式「替我拍板」抽签交互。
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/home-list.jpg" width="200" alt="想吃首页列表视图" /><br />
+      <sub><b>想吃首页 · 列表视图</b><br />Hero「今晚就吃它」与缩略图清单</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/home-map.jpg" width="200" alt="想吃首页地图视图" /><br />
+      <sub><b>想吃首页 · 地图视图</b><br />地图标点定位与底部预览浮卡</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/recommend-list.jpg" width="200" alt="帮你挑附近推荐" /><br />
+      <sub><b>帮你挑 · 附近推荐</b><br />场景胶囊、Top1 匹配度与特色摘要</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/recommend-pick.jpg" width="200" alt="帮你挑替我拍板" /><br />
+      <sub><b>帮你挑 · 替我拍板</b><br />10 秒抽签弹窗与一键出发导航</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/place-detail.jpg" width="200" alt="餐厅详情与门店亮点" /><br />
+      <sub><b>餐厅详情与亮点</b><br />多图轮播、营业事实与推荐菜标签</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/import-screenshot.png" width="200" alt="多维种草导入" /><br />
+      <sub><b>多维种草导入</b><br />截图识别（即刻删图）、文案与链接</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/settings-editorial.jpg" width="200" alt="暖纸杂志主题" /><br />
+      <sub><b>我的 · 暖纸杂志</b><br />暖亚麻纸感与柿红暖光风格</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/settings-dopamine.jpg" width="200" alt="多巴胺贴纸主题" /><br />
+      <sub><b>我的 · 多巴胺贴纸</b><br />奶油底色、墨黑硬边潮玩风格</sub>
+    </td>
+  </tr>
+</table>
+
+## 功能说明
+
+### 1. 想吃首页（列表 / 地图双视图）
+- **距离优先与 Hero 卡片**：所有收藏门店按当前位置距离升序排列，最近一家突出显示为「今晚就吃它」大卡，直接附带必点菜预览、个人备注、门店缩略图与「出发去吃」导航入口。
+- **双视图与多维筛选**：支持「列表 / 地图」即时切换（地图点击标点弹出门店浮卡），顶部胶囊可按范围（`全部 / 1 / 3 / 5 / 10 公里`）与状态（`全部 / 想去吃 / 红榜 / 避雷`）筛选。
+- **冷启动秒开与兜底**：本地仅缓存非敏感展示快照，实现打开首页先渲染、后台静默更新最新距离；图片统一规范为 HTTPS 并在加载失败时自动回退为品类 Emoji；若定位被拒可随时「手动选择地点」。
+
+### 2. 帮你挑（场景化推荐 + 10 秒拍板）
+- **8 大日常决策场景**：内置「午饭快吃、一个人吃、下班犒劳、朋友聚餐、约会氛围、深夜觅食、想吃里挑、随机盲盒」，进入即结合本地时段给出快捷切换。
+- **高频快捷胶囊 + 半屏筛选抽屉**：常用范围、出行方式（步行 / 骑行 / 驾车）与预算档位放于顶部一键循环切换，品类与关键词等精细筛选收纳在底部半屏抽屉中，改动即时生效。
+- **透明推荐与个人偏好联动**：展示综合匹配度分值、步行/驾车估算时间与可解释推荐理由；自动过滤本人标记「避雷」的门店并适度加权「红榜 / 想吃清单」。
+- **快速拍板与特征摘要**：提供「🎲 替我拍板」抽签弹窗、「↻ 换一批」轮换与「不想吃」临时屏蔽；后台按需将 Top 门店合并为单次批量请求生成「一句话特点 / 招牌菜 / 口味与场景标签」（14 天缓存复用）。
+
+### 3. 多维导入与全城搜店
+- **三合一「导入想吃」**：
+  - **截图识别**：上传相册或拍照种草截图，云端提取 1～5 家餐厅名、分店提示、必点菜与种草理由后，`finally` 块立即删除临时云端图片，不留存原图。
+  - **种草文案**：粘贴小红书笔记或群聊推荐长文案，一键结构化拆解餐厅与推荐菜。
+  - **分享链接**：支持美团、大众点评、高德地图分享链接/文案，仅访问 HTTPS 白名单域名（防 SSRF），自动匹配门店。
+- **自动城市与多分店批量收藏**：逆地理编码自动填充当前城市（支持手动切换城市或全城检索），搜索页与导入页共用分店选择器，同名多分店一次勾选入库，并可同步将识别到的必点菜与种草摘要写入私人笔记。
+
+### 4. 餐厅详情、私人笔记与脱敏分享
+- **公开门店信息区**：顶部多图轮播（含 `binderror` 兜底封面），清晰展示高德评分、人均、品类、商圈、营业时间与一键拨号；若已启用公共特征富化，额外呈现「门店亮点与推荐菜」卡片（标注「基于公开门店特征整理」）。
+- **我的美食笔记（仅本人可见）**：在同一页面下方独立分区管理当前门店状态（「想去吃 / 已打卡」）、口碑标签（「红榜 / 一般 / 避雷」）、个人推荐菜与私密备注，支持随时保存或移出清单。
+- **最小化安全分享**：分享给微信好友时路径仅携带 `v=1` 与 `poiId`，接收方打开后只从公共 `places` 重查公开资料，严禁携带或展示分享者的任何个人笔记与评价。
+
+### 5. 我的美食档案与 V3 双主题
+- **个人美食资产看板**：Bento 网格汇总「全部收藏餐厅」「想去吃」「已打卡」「红榜推荐」「已避雷屏蔽」与「已记录必点菜数量」。
+- **V3 双主题皮肤**：支持「**暖纸杂志**（暖亚麻纸感 + 柿红暖光）」与「**多巴胺贴纸**（奶油底色 + 墨黑硬边）」即时切换、本地持久化，并搭配瘦身悬浮胶囊 TabBar 与吸底操作栏。
+- **隐私边界与账号注销**：页面明确披露数据隔离边界；点击「注销账号并永久删除个人数据」并完成二次确认后，云端通过事务锁 + 分页删除清除本人全部收藏、导入记录、推荐反馈与残留临时文件，同时清空本地缓存与主题偏好。
 
 ## 技术栈
 
@@ -35,7 +96,7 @@ cloudfunctions/         云函数，每个目录是独立 npm 包（index.ts 源
 src/                    领域模型（推荐打分、场景预设、理由生成、收藏、分享、地理）
 cloudbase/              数据库安全规则（database.rules.json）与部署脚本（deploy-rules.js）
 tests/                  Vitest 测试：cloudfunctions/、miniprogram/、cloudbase/、domain/
-docs/                   设计规格、发布验收清单、提审功能清单、隐私数据台账
+docs/                   设计规格、发布验收清单、提审功能清单、隐私数据台账、README 截图（screenshots/）
 ```
 
 ## 云函数
@@ -46,8 +107,8 @@ docs/                   设计规格、发布验收清单、提审功能清单�
 | `place-search` | 高德关键字/周边搜索、城市逆地理编码、可选腾讯 LBS 双源融合，写 `place_search_cache` 与 `places` | `AMAP_WEB_KEY`、`QQMAP_WEB_KEY`（可选） | 15 秒 |
 | `place-routes` | 批量路线时间计算（骑行逐条）与步行/驾车距离测量批量接口 | `AMAP_WEB_KEY`、`AMAP_ROUTE_QPS` | 15 秒 |
 | `link-import` | 分享链接域名白名单校验、安全解析、全城 fallback POI 匹配 | `AMAP_WEB_KEY` | 15 秒 |
-| `ai-import` | 截图多模态/文本结构化提取、日配额校验、临时截图 `finally` 清理、POI 匹配 | `AMAP_WEB_KEY`、`AI_API_BASE`、`AI_API_KEY`、`AI_VISION_MODEL`、`AI_TEXT_MODEL`、`AI_DAILY_BUDGET_LIMIT` | 30 秒 |
-| `place-enrich` | 公共门店按需 AI 特征摘要生成（14 天 TTL 缓存）与可选双源融合 | `QQMAP_WEB_KEY`、`AI_API_BASE`、`AI_API_KEY`、`AI_TEXT_MODEL`、`AI_DAILY_BUDGET_LIMIT` | 20 秒 |
+| `ai-import` | 截图多模态/文本结构化提取、日配额校验、临时截图 `finally` 清理、POI 匹配 | `AMAP_WEB_KEY`、`AI_API_BASE`、`AI_API_KEY`、`AI_VISION_MODEL`、`AI_TEXT_MODEL`、`AI_THINKING`、`AI_REASONING_EFFORT`、`AI_DAILY_BUDGET_LIMIT` | 30 秒 |
+| `place-enrich` | 公共门店单次批量 AI 特征摘要生成（最多 3 家/次、14 天 TTL 缓存）与可选双源融合 | `QQMAP_WEB_KEY`、`AI_API_BASE`、`AI_API_KEY`、`AI_TEXT_MODEL`、`AI_THINKING`、`AI_REASONING_EFFORT`、`AI_DAILY_BUDGET_LIMIT` | 20 秒 |
 | `recommend` | 8 大场景与筛选候选生成、个人红黑榜/不想吃反馈联动打分及「拍板/屏蔽」事件写入 | `AMAP_WEB_KEY`、`AMAP_ROUTE_QPS` | 20 秒 |
 | `share-place` | 按 `poiId` 从公共 `places` 投影公开字段及公共 `enrichment`（严禁返回任何个人笔记） | — | 10 秒 |
 | `delete-account` | 账号注销：事务锁 + 分页删除个人数据及残留云存储临时文件 | — | 30 秒 |
@@ -92,7 +153,7 @@ docs/                   设计规格、发布验收清单、提审功能清单�
    - `AMAP_WEB_KEY`：高德 Web 服务 Key（`place-search`、`place-routes`、`link-import`、`recommend`、`ai-import`）
    - `AMAP_ROUTE_QPS`：骑行逐条路线 API 限流值（`place-routes`、`recommend`），不高于 Key 实际配额，示例 `3`
    - `QQMAP_WEB_KEY`（可选）：腾讯位置服务 Key（`place-search`、`place-enrich` 逆地理/双源融合）
-   - `AI_API_BASE`、`AI_API_KEY`、`AI_VISION_MODEL`、`AI_TEXT_MODEL`、`AI_DAILY_BUDGET_LIMIT`（可选）：OpenAI-compatible 服务地址、密钥、视觉/文本模型与日熔断上限（`ai-import`、`place-enrich`；未配置时自动降级，不影响基础功能）
+   - `AI_API_BASE`、`AI_API_KEY`、`AI_VISION_MODEL`、`AI_TEXT_MODEL`、`AI_THINKING`、`AI_REASONING_EFFORT`、`AI_DAILY_BUDGET_LIMIT`（可选）：OpenAI-compatible 服务地址、密钥、视觉/文本模型、思考开关（`enabled` / `disabled`，例如 `glm-4.7-flash` 建议设 `disabled`）、推理强度（`low` / `medium` / `high` / `max`，例如 `glm-5.3-flash` 建议设 `low`）与日熔断上限（`ai-import`、`place-enrich`；未配置时自动降级，不影响基础功能）
 
 ### 部署数据库规则
 
