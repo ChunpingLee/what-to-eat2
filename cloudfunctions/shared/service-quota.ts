@@ -1,4 +1,4 @@
-export type QuotaServiceName = 'ai_import' | 'place_enrich'
+export type QuotaServiceName = 'ai_import' | 'place_enrich' | 'ocr_import'
 
 export interface QuotaConsumeResult {
   allowed: boolean

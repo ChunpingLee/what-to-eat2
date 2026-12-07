@@ -64,6 +64,10 @@ declare const wx: {
     success?(): void
     fail?(error: unknown): void
   }): void
+  getClipboardData(options: {
+    success?(result: { data: string }): void
+    fail?(error: unknown): void
+  }): void
   showActionSheet(options: {
     itemList: string[]
     success?(result: { tapIndex: number }): void

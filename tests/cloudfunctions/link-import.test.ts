@@ -2,8 +2,19 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { Place } from '../../src/domain/favorites'
-import { createLinkImporter } from '../../cloudfunctions/link-import/index'
-import { parseShareText } from '../../cloudfunctions/link-import/share-text'
+import {
+  createImageOcrHandler,
+  createLinkImporter,
+  createRuleTextImporter,
+} from '../../cloudfunctions/link-import/index'
+import { parseImportEntries, parseShareText } from '../../cloudfunctions/link-import/share-text'
+import {
+  buildTencentCloudAuthHeaders,
+  createTencentOcrClient,
+  extractOcrTextLines,
+  OcrError,
+  resolveTencentOcrConfig,
+} from '../../cloudfunctions/link-import/tencent-ocr'
 import {
   MAX_RESPONSE_BYTES,
   createPinnedHttpsRequest,
@@ -444,5 +455,188 @@ describe('link import parsing and fallback', () => {
 
     expect(existsSync(entry)).toBe(true)
     expect(require(entry).main).toBeTypeOf('function')
+  })
+})
+
+describe('rule-based batch text import and printed-text OCR', () => {
+  it('parses multi-line checklists, multiple bracketed shops, plain names and recommended dishes without AI', () => {
+    expect(parseImportEntries([
+      '周末推荐这几家：',
+      '1. 八合里牛肉火锅 必点：鲜切吊龙 炸腐竹',
+      '2. 【费大厨辣椒炒肉】',
+      '必点：辣椒炒肉、擂辣椒皮蛋',
+      '店名：老盛昌汤包',
+      '¥68/人',
+      'https://m.dianping.com/shopinfo/123',
+    ].join('\n'))).toEqual([
+      { name: '八合里牛肉火锅', recommendedDishes: ['鲜切吊龙', '炸腐竹'] },
+      { name: '费大厨辣椒炒肉', recommendedDishes: ['辣椒炒肉', '擂辣椒皮蛋'] },
+      { name: '老盛昌汤包', recommendedDishes: [] },
+    ])
+  })
+
+  it('keeps single AMap/Dianping share card intact without treating address lines as extra shops', () => {
+    expect(parseImportEntries(
+      '懂你吉林烧烤·小龙虾·东北菜(广兰路店)\n¥62/人·烤肉\n张江镇青铜路720号1层-1室\nhttps://surl.amap.com/kiaY4iCd0ek',
+    )).toEqual([
+      {
+        name: '懂你吉林烧烤·小龙虾·东北菜(广兰路店)',
+        recommendedDishes: [],
+        url: 'https://surl.amap.com/kiaY4iCd0ek',
+      },
+    ])
+  })
+
+  it('matches multiple shops cleanly in rule text importer and degrades gracefully', async () => {
+    const matchPlaces = vi.fn()
+      .mockResolvedValueOnce([place('p1', '八合里(静安店)')])
+      .mockResolvedValueOnce([place('p2', '费大厨(人民广场店)')])
+    const importer = createRuleTextImporter({
+      fetchPage: vi.fn(),
+      matchPlaces,
+    })
+
+    const matched = await importer({
+      text: '1. 八合里牛肉火锅 必点：鲜切吊龙\n2. 费大厨辣椒炒肉',
+      center: { latitude: 31.23, longitude: 121.47 },
+    })
+    expect(matched).toEqual({
+      status: 'matched',
+      groups: [
+        { shop: { name: '八合里牛肉火锅', recommendedDishes: ['鲜切吊龙'] }, candidates: [place('p1', '八合里(静安店)')] },
+        { shop: { name: '费大厨辣椒炒肉', recommendedDishes: [] }, candidates: [place('p2', '费大厨(人民广场店)')] },
+      ],
+    })
+
+    const fallback = await createRuleTextImporter({
+      fetchPage: vi.fn(),
+      matchPlaces: vi.fn().mockResolvedValue([]),
+    })({ text: '巷子深老火锅 必点：嫩牛肉' })
+    expect(fallback).toEqual({
+      status: 'search',
+      keywords: '巷子深老火锅',
+      recommendedDishes: ['嫩牛肉'],
+    })
+  })
+
+  it('builds valid TC3-HMAC-SHA256 headers and filters mobile UI chrome lines from OCR output', () => {
+    const config = resolveTencentOcrConfig({
+      OCR_SECRET_ID: 'ak-id',
+      OCR_SECRET_KEY: 'ak-secret',
+      OCR_REGION: 'ap-shanghai',
+      OCR_DAILY_BUDGET_LIMIT: '25',
+    })
+    expect(config).toEqual({
+      secretId: 'ak-id',
+      secretKey: 'ak-secret',
+      region: 'ap-shanghai',
+      dailyBudgetLimit: 25,
+    })
+
+    const fallbackConfig = resolveTencentOcrConfig({
+      TENCENTCLOUD_SECRET_ID: 'legacy-id',
+      TENCENTCLOUD_SECRET_KEY: 'legacy-key',
+    })
+    expect(fallbackConfig).toEqual({
+      secretId: 'legacy-id',
+      secretKey: 'legacy-key',
+      region: 'ap-guangzhou',
+      dailyBudgetLimit: 30,
+    })
+
+    const headers = buildTencentCloudAuthHeaders({
+      secretId: 'ak-id',
+      secretKey: 'ak-secret',
+      region: 'ap-guangzhou',
+      payload: '{"ImageBase64":"abc"}',
+      timestampSec: 1733550000,
+    })
+    expect(headers['content-type']).toBe('application/json; charset=utf-8')
+    expect(headers['x-tc-action']).toBe('GeneralBasicOCR')
+    expect(headers.authorization).toMatch(/^TC3-HMAC-SHA256 Credential=ak-id\/2024-12-07\/ocr\/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=[a-f0-9]{64}$/)
+
+    expect(extractOcrTextLines({
+      Response: {
+        TextDetections: [
+          { DetectedText: '14:22' },
+          { DetectedText: '5G' },
+          { DetectedText: '88%' },
+          { DetectedText: '首页' },
+          { DetectedText: '八合里牛肉火锅(静安店)' },
+          { DetectedText: '  八合里牛肉火锅(静安店) ' },
+          { DetectedText: '鲜切吊龙' },
+          { DetectedText: '点赞' },
+        ],
+      },
+    })).toEqual(['八合里牛肉火锅(静安店)', '鲜切吊龙'])
+  })
+
+  it('deletes temporary OCR image in finally across success, quota exceeded, and missing config', async () => {
+    const deleteTempFile = vi.fn().mockResolvedValue(undefined)
+    const ok = await createImageOcrHandler({
+      getOpenId: () => 'u1',
+      getOcrConfig: () => ({ secretId: 'id', secretKey: 'key', region: 'ap-guangzhou', dailyBudgetLimit: 10 }),
+      consumeQuota: async () => ({ allowed: true, count: 1, limit: 10 }),
+      downloadTempFile: async () => Buffer.from('fake-jpg'),
+      deleteTempFile,
+      recognizePrintedText: async () => ['费大厨辣椒炒肉', '擂辣椒皮蛋'],
+    })({ fileId: 'cloud://tmp/1.jpg' })
+    expect(ok).toEqual({
+      status: 'ok',
+      lines: ['费大厨辣椒炒肉', '擂辣椒皮蛋'],
+      fullText: '费大厨辣椒炒肉\n擂辣椒皮蛋',
+    })
+    expect(deleteTempFile).toHaveBeenCalledWith('cloud://tmp/1.jpg')
+
+    deleteTempFile.mockClear()
+    const quotaHit = await createImageOcrHandler({
+      getOpenId: () => 'u1',
+      getOcrConfig: () => ({ secretId: 'id', secretKey: 'key', region: 'ap-guangzhou', dailyBudgetLimit: 10 }),
+      consumeQuota: async () => ({ allowed: false, count: 10, limit: 10 }),
+      downloadTempFile: vi.fn(),
+      deleteTempFile,
+      recognizePrintedText: vi.fn(),
+    })({ fileId: 'cloud://tmp/2.jpg' })
+    expect(quotaHit.status).toBe('quota_exceeded')
+    expect(deleteTempFile).toHaveBeenCalledWith('cloud://tmp/2.jpg')
+
+    deleteTempFile.mockClear()
+    const unconfigured = await createImageOcrHandler({
+      getOpenId: () => 'u1',
+      getOcrConfig: () => undefined,
+      consumeQuota: vi.fn(),
+      downloadTempFile: vi.fn(),
+      deleteTempFile,
+      recognizePrintedText: vi.fn(),
+    })({ fileId: 'cloud://tmp/3.jpg' })
+    expect(unconfigured).toMatchObject({ status: 'unavailable', reason: 'OCR_NOT_CONFIGURED' })
+    expect(deleteTempFile).toHaveBeenCalledWith('cloud://tmp/3.jpg')
+
+    const noText = await createTencentOcrClient({
+      config: { secretId: 'ak-id', secretKey: 'ak-secret', region: 'ap-guangzhou', dailyBudgetLimit: 30 },
+      postJson: async () => ({
+        ok: true,
+        statusCode: 200,
+        json: async () => ({ Response: { Error: { Code: 'FailedOperation.ImageNoText', Message: 'no text' } } }),
+      }),
+    }).recognizePrintedText('abc')
+    expect(noText).toEqual([])
+
+    const failedProvider = createTencentOcrClient({
+      config: { secretId: 'ak-id', secretKey: 'super-secret-key', region: 'ap-guangzhou', dailyBudgetLimit: 30 },
+      postJson: async () => ({
+        ok: true,
+        statusCode: 200,
+        json: async () => ({ Response: { Error: { Code: 'AuthFailure.SignatureFailure', Message: 'bad sig super-secret-key' } } }),
+      }),
+    })
+    await expect(failedProvider.recognizePrintedText('abc')).rejects.toMatchObject({
+      name: 'OcrError',
+      code: 'OCR_PROVIDER_ERROR',
+      providerCode: 'AuthFailure.SignatureFailure',
+    })
+    const caught = await failedProvider.recognizePrintedText('abc').catch((error: unknown) => error)
+    expect(caught).toBeInstanceOf(OcrError)
+    expect((caught as OcrError).message).not.toContain('super-secret-key')
   })
 })

@@ -50,4 +50,5 @@ The authoritative spec is `docs/superpowers/specs/2026-08-17-nearby-food-mini-pr
 
 - `docs/superpowers/specs/2026-08-17-nearby-food-mini-program-design.md` — product scope, scoring, degradation rules (authoritative)
 - `docs/release-checklist.md` — release gate incl. secret-scan requirements
+- `docs/wechat-review-issues.md` — active WeChat Mini Program review rejection record, trigger points, and compliance options
 - `todo.md` — current deployment/release task list

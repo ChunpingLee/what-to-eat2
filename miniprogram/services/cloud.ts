@@ -83,6 +83,28 @@ export type LinkImportResult =
   | { status: 'search'; keywords: string }
   | { status: 'manual' }
 
+export interface ParsedImportEntry {
+  name: string
+  recommendedDishes: string[]
+  url?: string
+}
+
+export interface RuleImportMatchedItem {
+  shop: ParsedImportEntry
+  candidates: Place[]
+}
+
+export type RuleTextImportResult =
+  | { status: 'matched'; groups: RuleImportMatchedItem[] }
+  | { status: 'search'; keywords: string; recommendedDishes?: string[] }
+  | { status: 'manual'; message?: string }
+
+export type ImageOcrResult =
+  | { status: 'ok'; lines: string[]; fullText: string }
+  | { status: 'empty'; message: string }
+  | { status: 'quota_exceeded'; message: string }
+  | { status: 'unavailable'; reason: string; message: string }
+
 export async function searchPlaces(query: {
   keywords: string
   center?: GeoPoint
@@ -137,6 +159,28 @@ export async function importSharedLink(input: {
   const response = await wx.cloud.callFunction<LinkImportResult>({
     name: 'link-import',
     data: input,
+  })
+  return response.result
+}
+
+export async function parseImportText(input: {
+  text: string
+  center?: GeoPoint
+  city?: string
+}): Promise<RuleTextImportResult> {
+  const response = await wx.cloud.callFunction<RuleTextImportResult>({
+    name: 'link-import',
+    data: { action: 'parseText', ...input },
+  })
+  return response.result
+}
+
+export async function extractImageOcr(input: {
+  fileId: string
+}): Promise<ImageOcrResult> {
+  const response = await wx.cloud.callFunction<ImageOcrResult>({
+    name: 'link-import',
+    data: { action: 'ocr', ...input },
   })
   return response.result
 }

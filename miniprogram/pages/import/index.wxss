@@ -55,7 +55,10 @@
 }
 
 .field-label {
-  font-size: 24rpx;
+  flex: 1;
+  min-width: 0;
+  font-size: 23rpx;
+  line-height: 1.4;
   color: var(--sub);
 }
 
@@ -95,6 +98,32 @@
   align-items: center;
 }
 
+.paste-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 14rpx;
+}
+
+.paste-pill {
+  padding: 10rpx 22rpx;
+  border-radius: var(--radius-pill);
+  background: var(--tag-bg);
+  color: var(--tag-text);
+  border: var(--border-w) solid var(--line);
+  font-size: 23rpx;
+  font-weight: 600;
+}
+
+.clear-pill {
+  padding: 10rpx 20rpx;
+  border-radius: var(--radius-pill);
+  background: var(--tag-soft);
+  color: var(--sub);
+  font-size: 22rpx;
+}
+
 .image-picker {
   border-radius: 22rpx;
   border: 2rpx dashed var(--line);
@@ -129,8 +158,8 @@
 
 .share-input {
   width: 100%;
-  height: 180rpx;
-  min-height: 180rpx;
+  height: 200rpx;
+  min-height: 200rpx;
   padding: 22rpx 24rpx;
   border-radius: 22rpx;
   line-height: 1.5;
@@ -139,6 +168,78 @@
 
 .cta {
   margin-top: 24rpx;
+}
+
+/* ---------- OCR 文字行选店 ---------- */
+.ocr-card {
+  margin-top: 24rpx;
+}
+
+.ocr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.ocr-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: var(--title);
+}
+
+.ocr-count {
+  padding: 4rpx 14rpx;
+  border-radius: var(--radius-pill);
+  background: var(--tag-bg);
+  color: var(--tag-text);
+  font-size: 21rpx;
+  font-weight: 600;
+}
+
+.ocr-tip {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: var(--sub);
+}
+
+.ocr-chips {
+  margin-top: 16rpx;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.ocr-line-chip {
+  max-width: 100%;
+  padding: 10rpx 20rpx;
+  border-radius: var(--radius-pill);
+  background: var(--tag-soft);
+  color: var(--title);
+  border: var(--border-w) solid var(--line);
+  font-size: 24rpx;
+  text-align: left;
+  word-break: break-all;
+}
+
+.ocr-line-chip.active {
+  background: var(--primary);
+  color: var(--primary-text);
+  border-color: var(--primary);
+  font-weight: 600;
+}
+
+.ocr-actions {
+  margin-top: 22rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.ocr-match-btn,
+.ocr-edit-btn {
+  width: 100%;
+  height: 82rpx;
 }
 
 /* ---------- 结果卡 ---------- */
@@ -184,24 +285,24 @@
   color: var(--title);
 }
 
-.ai-notes-card {
+.parsed-notes-card {
   margin-top: 24rpx;
 }
 
-.ai-notes-head {
+.parsed-notes-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16rpx;
 }
 
-.ai-notes-title {
+.parsed-notes-title {
   font-size: 28rpx;
   font-weight: 700;
   color: var(--title);
 }
 
-.ai-notes-toggle {
+.parsed-notes-toggle {
   padding: 8rpx 20rpx;
   border-radius: var(--radius-pill);
   font-size: 22rpx;
@@ -209,35 +310,29 @@
   background: var(--tag-soft);
 }
 
-.ai-notes-toggle.on {
+.parsed-notes-toggle.on {
   background: var(--tag-bg);
   color: var(--tag-text);
   font-weight: 600;
 }
 
-.ai-note-item {
+.parsed-note-item {
   margin-top: 16rpx;
   padding-top: 14rpx;
   border-top: 2rpx solid var(--line);
 }
 
-.ai-note-shop {
+.parsed-note-shop {
   font-size: 26rpx;
   font-weight: 600;
   color: var(--title);
 }
 
-.ai-note-line {
+.parsed-note-line {
   margin-top: 6rpx;
   font-size: 24rpx;
   color: var(--sub);
   line-height: 1.5;
-}
-
-.ai-note-tags {
-  margin-top: 6rpx;
-  font-size: 22rpx;
-  color: var(--tag-text);
 }
 
 .sticky-meta {

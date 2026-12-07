@@ -182,10 +182,10 @@
     <view wx:if="{{status === 'empty'}}" class="empty">
       <view class="empty-emoji">🍱</view>
       <view class="empty-title">{{statusFilter === 'love' ? '还没有标记红榜餐厅' : (statusFilter === 'avoid' ? '还没有标记避雷餐厅' : (statusFilter === 'want' ? '这个范围内还没有想去吃的店' : '这个范围内还没有想吃'))}}</view>
-      <view class="empty-sub">搜一搜附近好店，或者直接截一张小红书/点评种草图一键导入。</view>
+      <view class="empty-sub">搜一搜附近好店，或粘贴点评/高德分享文案、清单批量导入。</view>
       <view class="empty-actions">
         <navigator url="/pages/place-search/index" class="empty-btn empty-btn-primary">去搜店收藏</navigator>
-        <navigator url="/pages/import/index" class="empty-btn empty-btn-ghost">AI 截图 / 链接导入</navigator>
+        <navigator url="/pages/import/index" class="empty-btn empty-btn-ghost">文案 / 链接导入</navigator>
       </view>
     </view>
 

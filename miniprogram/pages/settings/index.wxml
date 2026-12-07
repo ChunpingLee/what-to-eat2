@@ -73,7 +73,7 @@
     </view>
     <view class="info-row">
       <view class="info-emoji">🖼️</view>
-      <view class="info-text">截图识别仅在云端完成结构化提取并立即删除临时图片，不留存原图。</view>
+      <view class="info-text">图片取字（OCR）仅通过基础印刷体识别提取文字行，处理完成后云端立即删除临时图片，不留存原图。</view>
     </view>
     <view class="info-row">
       <view class="info-emoji">🌐</view>

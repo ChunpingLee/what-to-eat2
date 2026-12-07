@@ -8,7 +8,6 @@ import type {
 import type { FavoriteBatchResult } from '../../services/cloud'
 import {
   addFavoriteBatch,
-  enrichPublicPlaces,
   fusePublicPlace,
   getFavoriteMeta,
   removeFavorite,
@@ -364,7 +363,6 @@ const controller = createPlaceDetailController({
   updateFavorite,
   removeFavorite,
   fusePublicPlace,
-  enrichPublicPlaces,
 })
 
 function visibleError(error: unknown) {
@@ -435,11 +433,6 @@ if (typeof Page === 'function') {
         void controller.fusePlace().then(fused => {
           if (fused) this.applyPlaceData(fused)
         }).catch(() => undefined)
-        if (!place.enrichment) {
-          void controller.enrichPlace().then(enriched => {
-            if (enriched) this.applyPlaceData(enriched)
-          }).catch(() => undefined)
-        }
       }).catch(error => this.setData({ status: 'error', errorMessage: visibleError(error) }))
     },
 

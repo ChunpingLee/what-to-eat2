@@ -12,7 +12,6 @@ import { FIXED_RESTAURANT_CATEGORIES } from '../../shared/restaurant-categories'
 import {
   addFavoriteBatch,
   dismissRecommendation,
-  enrichPublicPlaces,
   pickRecommendation,
   recommendPlaces,
 } from '../../services/cloud'
@@ -182,7 +181,6 @@ interface RecommendationPage {
   onClosePicked(): void
   onNextBatch(): void
   onDismissItem(event: DatasetEvent): void
-  enrichTopPlaces(items: DisplayItem[], intent: number): void
   beginRecommendation(
     locate: typeof getCurrentLocation,
     force?: boolean,
@@ -1353,24 +1351,6 @@ if (typeof Page === 'function') {
       }
     },
 
-    enrichTopPlaces(this: RecommendationPage, items: DisplayItem[], intent: number) {
-      const missingPoiIds = items
-        .filter(item => !item.place.enrichment)
-        .slice(0, 3)
-        .map(item => item.poiId)
-      if (missingPoiIds.length === 0) return
-      void enrichPublicPlaces(missingPoiIds)
-        .then(enriched => {
-          if (!controller.isCurrent(intent) || enriched.length === 0) return
-          const updated = applyEnrichedPlaces(this.data.items, enriched)
-          const pickedItem = this.data.pickedItem
-            ? applyEnrichedPlaces([this.data.pickedItem], enriched)[0]
-            : null
-          this.setData({ items: updated, ...(pickedItem ? { pickedItem } : {}) })
-        })
-        .catch(() => undefined)
-    },
-
     beginRecommendation(
       this: RecommendationPage,
       locate: typeof getCurrentLocation,
@@ -1439,7 +1419,6 @@ if (typeof Page === 'function') {
           drawerCtaText: buildDrawerCtaText(nextStatus, items.length, hasMore),
           ...(locationSource ? { locationSource } : {}),
         })
-        this.enrichTopPlaces(items, intent)
         pager.prefetch()
       } catch (error) {
         if (!controller.isCurrent(intent)) return
@@ -1472,7 +1451,6 @@ if (typeof Page === 'function') {
           widenRadiusMeters: widenSuggest(next.hasMore, total, query.input.radiusMeters),
           drawerCtaText: buildDrawerCtaText('ready', total, next.hasMore),
         })
-        if (next.items.length > 0) this.enrichTopPlaces(next.items, intent)
         pager.prefetch()
       } catch {
         if (controller.isCurrent(intent)) {

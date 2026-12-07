@@ -1,18 +1,17 @@
 <view class="page theme-{{theme}}">
   <view class="header">
     <view class="headline">导入想吃</view>
-    <view class="subtitle">截图、种草文案或分享链接，一键提取餐厅与必点菜。</view>
+    <view class="subtitle">支持点评/美团/高德链接、多店清单文案，或图片印刷体取字搜店。</view>
   </view>
 
   <view class="mode-seg">
-    <button class="mode-item {{mode === 'image' ? 'active' : ''}}" data-mode="image" bindtap="onModeChange">截图识别</button>
-    <button class="mode-item {{mode === 'text' ? 'active' : ''}}" data-mode="text" bindtap="onModeChange">种草文案</button>
-    <button class="mode-item {{mode === 'link' ? 'active' : ''}}" data-mode="link" bindtap="onModeChange">分享链接</button>
+    <button class="mode-item {{mode === 'text' ? 'active' : ''}}" data-mode="text" bindtap="onModeChange">文案 / 链接</button>
+    <button class="mode-item {{mode === 'ocr' ? 'active' : ''}}" data-mode="ocr" bindtap="onModeChange">图片取字 (OCR)</button>
   </view>
 
   <view class="card form-card">
     <view class="form-top-row">
-      <view class="field-label">{{mode === 'image' ? '种草截图（识别后即刻删图）' : mode === 'text' ? '种草文案 / 聊天记录' : '分享文案或链接'}}</view>
+      <view class="field-label">{{mode === 'text' ? '支持分享链接、多行清单或「店名 必点：xxx」' : '基础印刷体取字（OCR），提取后原图立即删除'}}</view>
       <button class="city-chip" bindtap="onToggleCityEditor">📍 {{city || '全城'}} ✎</button>
     </view>
 
@@ -21,7 +20,15 @@
       <button class="city-done" bindtap="onCityCommit">完成</button>
     </view>
 
-    <block wx:if="{{mode === 'image'}}">
+    <block wx:if="{{mode === 'text'}}">
+      <view class="paste-toolbar">
+        <button class="paste-pill" bindtap="onPasteClipboard">📋 读取剪贴板</button>
+        <button class="clear-pill" bindtap="onClearText">清空</button>
+      </view>
+      <textarea class="input share-input" value="{{textValue}}" placeholder="粘贴点评/美团/高德分享文案，或输入清单，如：\n1. 八合里牛肉火锅 必点：吊龙 炸腐竹\n2. 费大厨辣椒炒肉" bindinput="onTextInput" maxlength="4000" />
+    </block>
+
+    <block wx:else>
       <view class="image-picker" bindtap="onChooseImage">
         <image wx:if="{{imagePath}}" class="picked-image" src="{{imagePath}}" mode="aspectFill" />
         <view wx:else class="picker-placeholder">
@@ -31,25 +38,32 @@
       </view>
     </block>
 
-    <block wx:elif="{{mode === 'text'}}">
-      <textarea class="input share-input" placeholder="粘贴小红书笔记、群聊安利或探店文字，例如：周末去吃xx火锅，吊龙和炸腐竹必点…" bindinput="onTextInput" maxlength="4000" />
-    </block>
-
-    <block wx:else>
-      <textarea class="input share-input" placeholder="粘贴美团、大众点评或高德的分享文案或链接" bindinput="onUrlInput" maxlength="2000" />
-    </block>
-
     <button class="btn-primary cta" loading="{{status === 'importing'}}" disabled="{{status === 'importing'}}" bindtap="onImport">
-      {{mode === 'image' ? '识别截图中的餐厅' : mode === 'text' ? '提取种草餐厅' : '解析链接'}}
+      {{mode === 'text' ? '解析并匹配门店' : '提取图片文字'}}
     </button>
   </view>
 
   <view wx:if="{{status === 'error'}}" class="error">{{errorMessage}}</view>
 
+  <view wx:if="{{status === 'ocrReady' && ocrLines.length}}" class="card ocr-card">
+    <view class="ocr-head">
+      <view class="ocr-title">已提取文字行（点选店名）</view>
+      <view class="ocr-count">已选 {{ocrSelectedCount}} / 5</view>
+    </view>
+    <view class="ocr-tip">点击下方包含餐厅名称的文字行，再一键匹配附近门店：</view>
+    <view class="ocr-chips">
+      <button wx:for="{{ocrLines}}" wx:key="text" class="ocr-line-chip {{item.selected ? 'active' : ''}}" data-index="{{index}}" bindtap="onToggleOcrLine">{{item.text}}</button>
+    </view>
+    <view class="ocr-actions">
+      <button class="btn-primary ocr-match-btn" disabled="{{ocrSelectedCount === 0}}" bindtap="onMatchOcrSelected">匹配所选店名（{{ocrSelectedCount}}）</button>
+      <button class="btn-ghost ocr-edit-btn" bindtap="onFillOcrToText">转入文案框编辑</button>
+    </view>
+  </view>
+
   <view wx:if="{{status === 'search'}}" class="card result-card">
     <view class="result-emoji">✅</view>
     <view class="result-title">已提取餐厅：{{keywords}}</view>
-    <view wx:if="{{aiNotes.length && aiNotes[0].dishesText}}" class="result-sub">识别到必点菜：{{aiNotes[0].dishesText}}</view>
+    <view wx:if="{{parsedNotes.length && parsedNotes[0].dishesText}}" class="result-sub">解析到必点菜：{{parsedNotes[0].dishesText}}</view>
     <view wx:else class="result-sub">到搜索页确认具体分店。</view>
     <navigator url="{{searchUrl}}"><button class="btn-primary">搜索“{{keywords}}”</button></navigator>
   </view>
@@ -57,21 +71,19 @@
   <view wx:if="{{status === 'manual'}}" class="card result-card">
     <view class="result-emoji">📋</view>
     <view class="result-title">需要手动搜索</view>
-    <view class="result-sub">{{statusMessage || '美团和点评的分享页面限制了自动读取。可复制含【店名】的完整分享文案重试。'}}</view>
+    <view class="result-sub">{{statusMessage || '未能直接匹配分店，可调整文案店名或前往手动搜索。'}}</view>
     <navigator url="/pages/place-search/index"><button class="btn-ghost">前往手动搜索</button></navigator>
   </view>
 
   <view wx:if="{{status === 'matched'}}" class="result">
-    <view wx:if="{{aiNotes.length}}" class="card ai-notes-card">
-      <view class="ai-notes-head">
-        <text class="ai-notes-title">识别到的种草笔记</text>
-        <button class="ai-notes-toggle {{applyAiNotes ? 'on' : ''}}" bindtap="onToggleApplyNotes">{{applyAiNotes ? '✓ 同步写入笔记' : '不写入笔记'}}</button>
+    <view wx:if="{{parsedNotes.length}}" class="card parsed-notes-card">
+      <view class="parsed-notes-head">
+        <text class="parsed-notes-title">解析到的必点菜</text>
+        <button class="parsed-notes-toggle {{applyParsedNotes ? 'on' : ''}}" bindtap="onToggleApplyNotes">{{applyParsedNotes ? '✓ 同步写入笔记' : '不写入笔记'}}</button>
       </view>
-      <view wx:for="{{aiNotes}}" wx:key="name" class="ai-note-item">
-        <view class="ai-note-shop">{{item.name}}<text wx:if="{{item.branchHint}}">（{{item.branchHint}}）</text></view>
-        <view wx:if="{{item.dishesText}}" class="ai-note-line">必点：{{item.dishesText}}</view>
-        <view wx:if="{{item.reasonSummary}}" class="ai-note-line">{{item.reasonSummary}}</view>
-        <view wx:if="{{item.sceneTagsText}}" class="ai-note-tags">{{item.sceneTagsText}}</view>
+      <view wx:for="{{parsedNotes}}" wx:key="name" class="parsed-note-item">
+        <view class="parsed-note-shop">{{item.name}}</view>
+        <view wx:if="{{item.dishesText}}" class="parsed-note-line">必点：{{item.dishesText}}</view>
       </view>
     </view>
 

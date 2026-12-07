@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { buildAiNotePatch, flattenAiImportGroups } from '../../miniprogram/pages/import/index'
+import {
+  buildAiNotePatch,
+  buildRuleNotePatch,
+  flattenAiImportGroups,
+  flattenRuleImportGroups,
+  toggleOcrLineSelection,
+} from '../../miniprogram/pages/import/index'
 import { computeFoodStats, createDeleteAccountAction } from '../../miniprogram/pages/settings/index'
 
 describe('M2 AI import helpers and settings food stats', () => {
@@ -107,5 +113,37 @@ describe('M2 AI import helpers and settings food stats', () => {
     expect(deleteAccount).toHaveBeenCalledOnce()
     expect(clearLocalCache).toHaveBeenCalledOnce()
     expect(relaunch).toHaveBeenCalledWith('/pages/home/index')
+  })
+
+  it('builds rule import note patches, flattens matched groups and enforces OCR line selection limit', () => {
+    expect(buildRuleNotePatch({ name: '八合里', recommendedDishes: ['吊龙'] })).toEqual({
+      status: 'want',
+      recommendedDishes: ['吊龙'],
+    })
+    expect(buildRuleNotePatch({ name: '无菜', recommendedDishes: [] })).toBeUndefined()
+
+    const center = { latitude: 31.23, longitude: 121.47 }
+    const flattened = flattenRuleImportGroups([
+      {
+        shop: { name: 'A店', recommendedDishes: ['菜1'] },
+        candidates: [{ poiId: 'p1', name: 'A店(1店)', location: center }],
+      },
+    ], new Set(['p1']), center)
+    expect(flattened.branches[0].status).toBe('existing')
+    expect(flattened.parsedNotes).toEqual([{ name: 'A店', dishesText: '菜1' }])
+
+    const initial = [
+      { text: '店1', selected: true },
+      { text: '店2', selected: true },
+      { text: '店3', selected: false },
+    ]
+    expect(toggleOcrLineSelection(initial, 2, 2)).toEqual({
+      lines: initial,
+      selectedCount: 2,
+      limitReached: true,
+    })
+    const toggled = toggleOcrLineSelection(initial, 2, 5)
+    expect(toggled.selectedCount).toBe(3)
+    expect(toggled.lines[2].selected).toBe(true)
   })
 })

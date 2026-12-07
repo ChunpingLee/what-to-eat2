@@ -4,22 +4,23 @@ import type { GeoPoint } from '../../shared/types'
 import { applyBatchResult, type BranchItem, type FavoriteBatchResult } from '../../components/branch-picker/index'
 import {
   addFavoriteBatch,
-  importByAi,
-  importSharedLink,
+  extractImageOcr,
   listFavorites,
+  parseImportText,
   reverseGeocodeCity,
   updateFavorite,
   uploadTempImportImage,
   type AiImportMatchedItem,
-  type AiImportResult,
   type ExtractedShop,
-  type LinkImportResult,
+  type ParsedImportEntry,
+  type RuleImportMatchedItem,
+  type RuleTextImportResult,
 } from '../../services/cloud'
 import { getCurrentLocation } from '../../services/location'
 import { readTheme, syncPageTheme, type ThemeId } from '../../services/theme'
 
-type ImportMode = 'image' | 'text' | 'link'
-type ImportStatus = 'idle' | 'importing' | 'matched' | 'search' | 'manual' | 'error'
+type ImportMode = 'text' | 'ocr'
+type ImportStatus = 'idle' | 'importing' | 'ocrReady' | 'matched' | 'search' | 'manual' | 'error'
 
 interface AiShopNoteCard {
   name: string
@@ -29,9 +30,14 @@ interface AiShopNoteCard {
   sceneTagsText: string
 }
 
-interface UnmatchedShopHint {
+export interface ParsedShopNoteCard {
   name: string
-  searchUrl: string
+  dishesText: string
+}
+
+export interface OcrLineOption {
+  text: string
+  selected: boolean
 }
 
 interface ImportData {
@@ -39,13 +45,15 @@ interface ImportData {
   mode: ImportMode
   city: string
   cityEditorOpen: boolean
+  textValue: string
   imagePath: string
   status: ImportStatus
   branches: BranchItem[]
   selectedPoiIds: string[]
-  aiNotes: AiShopNoteCard[]
-  unmatchedShops: UnmatchedShopHint[]
-  applyAiNotes: boolean
+  parsedNotes: ParsedShopNoteCard[]
+  applyParsedNotes: boolean
+  ocrLines: OcrLineOption[]
+  ocrSelectedCount: number
   submitting: boolean
   keywords: string
   searchUrl: string
@@ -56,30 +64,37 @@ interface ImportData {
 interface InputEvent { detail: { value?: unknown } }
 interface PickerEvent { detail: { poiIds?: unknown } }
 interface ModeEvent { currentTarget: { dataset: { mode?: unknown } } }
+interface IndexEvent { currentTarget: { dataset: { index?: unknown } } }
 
 interface ImportPage {
   data: ImportData
   /** Non-reactive input store: writing here never re-renders, so iOS same-layer inputs keep their text. */
-  values?: { url: string; text: string; city: string }
-  /** Non-reactive mapping from matched POI id to extracted AI note metadata. */
-  shopByPoiId?: Record<string, ExtractedShop>
+  values?: { text: string; city: string }
+  /** Non-reactive mapping from matched POI id to extracted dishes metadata. */
+  entryByPoiId?: Record<string, ParsedImportEntry>
   setData(data: Partial<ImportData>): void
   onLoad(): void
   onShow(): void
   onModeChange(event: ModeEvent): void
-  onUrlInput(event: InputEvent): void
   onTextInput(event: InputEvent): void
+  onPasteClipboard(): void
+  onClearText(): void
   onCityInput(event: InputEvent): void
   onToggleCityEditor(): void
   onCityCommit(): void
   onChooseImage(): void
+  onToggleOcrLine(event: IndexEvent): void
+  onMatchOcrSelected(): Promise<void>
+  onFillOcrToText(): void
   onToggleApplyNotes(): void
   onImport(): Promise<void>
-  publishLinkResult(result: LinkImportResult, center?: GeoPoint): Promise<void>
-  publishAiResult(result: AiImportResult, center?: GeoPoint): Promise<void>
+  runTextImport(rawText: string): Promise<void>
+  publishRuleResult(result: RuleTextImportResult, center?: GeoPoint): Promise<void>
   onSelectionChange(event: PickerEvent): void
   onAddSelected(): Promise<void>
 }
+
+const MAX_OCR_LINE_SELECTION = 5
 
 function inputText(value: unknown): string { return typeof value === 'string' ? value : '' }
 function ids(value: unknown): string[] {
@@ -145,6 +160,81 @@ export function flattenAiImportGroups(
   return { branches, shopByPoiId, aiNotes }
 }
 
+export function buildRuleNotePatch(entry: ParsedImportEntry): FavoriteUpdatePatch | undefined {
+  if (!entry.recommendedDishes.length) return undefined
+  return {
+    status: 'want',
+    recommendedDishes: entry.recommendedDishes,
+  }
+}
+
+export function flattenRuleImportGroups(
+  groups: RuleImportMatchedItem[],
+  existingIds: ReadonlySet<string>,
+  center?: GeoPoint,
+): {
+  branches: BranchItem[]
+  entryByPoiId: Record<string, ParsedImportEntry>
+  parsedNotes: ParsedShopNoteCard[]
+} {
+  const seenPoiIds = new Set<string>()
+  const branches: BranchItem[] = []
+  const entryByPoiId: Record<string, ParsedImportEntry> = {}
+  const parsedNotes: ParsedShopNoteCard[] = []
+
+  for (const group of groups) {
+    if (group.shop.recommendedDishes.length > 0) {
+      parsedNotes.push({
+        name: group.shop.name,
+        dishesText: group.shop.recommendedDishes.join('、'),
+      })
+    }
+    for (const place of group.candidates) {
+      if (seenPoiIds.has(place.poiId)) continue
+      seenPoiIds.add(place.poiId)
+      entryByPoiId[place.poiId] = group.shop
+      branches.push({
+        ...place,
+        distanceMeters: center ? Math.round(distanceMeters(center, place.location)) : 0,
+        ...(existingIds.has(place.poiId) ? { status: 'existing' as const } : {}),
+      })
+    }
+  }
+
+  return { branches, entryByPoiId, parsedNotes }
+}
+
+export function toggleOcrLineSelection(
+  lines: readonly OcrLineOption[],
+  targetIndex: number,
+  maxSelected = MAX_OCR_LINE_SELECTION,
+): { lines: OcrLineOption[]; selectedCount: number; limitReached: boolean } {
+  const target = lines[targetIndex]
+  if (!target) {
+    return {
+      lines: [...lines],
+      selectedCount: lines.filter(item => item.selected).length,
+      limitReached: false,
+    }
+  }
+  const currentSelected = lines.filter(item => item.selected).length
+  if (!target.selected && currentSelected >= maxSelected) {
+    return {
+      lines: [...lines],
+      selectedCount: currentSelected,
+      limitReached: true,
+    }
+  }
+  const nextLines = lines.map((item, idx) => (
+    idx === targetIndex ? { ...item, selected: !item.selected } : item
+  ))
+  return {
+    lines: nextLines,
+    selectedCount: nextLines.filter(item => item.selected).length,
+    limitReached: false,
+  }
+}
+
 function chooseImageFromAlbum(): Promise<string> {
   return new Promise((resolve, reject) => {
     wx.chooseMedia({
@@ -182,16 +272,18 @@ if (typeof Page === 'function') {
   Page<ImportPage>({
     data: {
       theme: readTheme(),
-      mode: 'image',
+      mode: 'text',
       city: '',
       cityEditorOpen: false,
+      textValue: '',
       imagePath: '',
       status: 'idle',
       branches: [],
       selectedPoiIds: [],
-      aiNotes: [],
-      unmatchedShops: [],
-      applyAiNotes: true,
+      parsedNotes: [],
+      applyParsedNotes: true,
+      ocrLines: [],
+      ocrSelectedCount: 0,
       submitting: false,
       keywords: '',
       searchUrl: '/pages/place-search/index',
@@ -201,8 +293,8 @@ if (typeof Page === 'function') {
 
     onLoad(this: ImportPage) {
       syncPageTheme(this)
-      this.values = { url: '', text: '', city: '' }
-      this.shopByPoiId = {}
+      this.values = { text: '', city: '' }
+      this.entryByPoiId = {}
       void getCurrentLocation()
         .then(center => reverseGeocodeCity(center))
         .then(geo => {
@@ -219,23 +311,57 @@ if (typeof Page === 'function') {
 
     onModeChange(this: ImportPage, event: ModeEvent) {
       const mode = event.currentTarget.dataset.mode
-      if (mode !== 'image' && mode !== 'text' && mode !== 'link') return
+      if (mode !== 'text' && mode !== 'ocr') return
       if (mode === this.data.mode || this.data.status === 'importing') return
-      this.shopByPoiId = {}
+      this.entryByPoiId = {}
       this.setData({
         mode,
-        status: 'idle',
+        status: mode === 'ocr' && this.data.ocrLines.length > 0 ? 'ocrReady' : 'idle',
         branches: [],
         selectedPoiIds: [],
-        aiNotes: [],
-        unmatchedShops: [],
+        parsedNotes: [],
         statusMessage: '',
         errorMessage: '',
       })
     },
 
-    onUrlInput(this: ImportPage, event: InputEvent) { this.values!.url = inputText(event.detail.value) },
-    onTextInput(this: ImportPage, event: InputEvent) { this.values!.text = inputText(event.detail.value) },
+    onTextInput(this: ImportPage, event: InputEvent) {
+      this.values!.text = inputText(event.detail.value)
+    },
+
+    onPasteClipboard(this: ImportPage) {
+      if (this.data.status === 'importing') return
+      wx.getClipboardData({
+        success: res => {
+          const text = typeof res.data === 'string' ? res.data.trim() : ''
+          if (!text) {
+            wx.showToast({ title: '剪贴板里还没有文字内容', icon: 'none' })
+            return
+          }
+          this.values!.text = text
+          this.setData({ textValue: text, errorMessage: '' })
+          wx.showToast({ title: '已读取剪贴板', icon: 'none' })
+        },
+        fail: () => {
+          wx.showToast({ title: '无法读取剪贴板，请长按粘贴', icon: 'none' })
+        },
+      })
+    },
+
+    onClearText(this: ImportPage) {
+      if (this.data.status === 'importing') return
+      this.values!.text = ''
+      this.setData({
+        textValue: '',
+        status: 'idle',
+        branches: [],
+        selectedPoiIds: [],
+        parsedNotes: [],
+        errorMessage: '',
+        statusMessage: '',
+      })
+    },
+
     onCityInput(this: ImportPage, event: InputEvent) { this.values!.city = inputText(event.detail.value) },
 
     onToggleCityEditor(this: ImportPage) {
@@ -253,7 +379,7 @@ if (typeof Page === 'function') {
     },
 
     onToggleApplyNotes(this: ImportPage) {
-      this.setData({ applyAiNotes: !this.data.applyAiNotes })
+      this.setData({ applyParsedNotes: !this.data.applyParsedNotes })
     },
 
     async onChooseImage(this: ImportPage) {
@@ -261,110 +387,136 @@ if (typeof Page === 'function') {
       try {
         const picked = await chooseImageFromAlbum()
         const compressed = await compressImportImage(picked)
-        this.setData({ imagePath: compressed, errorMessage: '' })
+        this.setData({
+          imagePath: compressed,
+          ocrLines: [],
+          ocrSelectedCount: 0,
+          status: 'idle',
+          branches: [],
+          selectedPoiIds: [],
+          parsedNotes: [],
+          errorMessage: '',
+          statusMessage: '',
+        })
       } catch {
         // User cancelled album selection.
       }
     },
 
-    async onImport(this: ImportPage) {
-      if (this.data.status === 'importing') return
-      const city = this.values!.city.trim()
-      if (this.data.mode === 'link') {
-        const url = this.values!.url.trim()
-        if (!url) { this.setData({ status: 'error', errorMessage: '请粘贴分享链接' }); return }
-        this.shopByPoiId = {}
-        this.setData({
-          status: 'importing', branches: [], selectedPoiIds: [], aiNotes: [],
-          unmatchedShops: [], statusMessage: '', errorMessage: '',
-        })
-        let center: GeoPoint | undefined
-        try { center = await getCurrentLocation() } catch { /* matching can degrade to keyword search */ }
-        try {
-          await this.publishLinkResult(await importSharedLink({
-            url,
-            ...(center ? { center } : {}),
-            ...(city ? { city } : {}),
-          }), center)
-        } catch {
-          this.setData({ status: 'error', errorMessage: '链接导入失败，请检查链接后重试' })
-        }
+    onToggleOcrLine(this: ImportPage, event: IndexEvent) {
+      const idx = Number(event.currentTarget.dataset.index)
+      if (!Number.isInteger(idx)) return
+      const outcome = toggleOcrLineSelection(this.data.ocrLines, idx)
+      if (outcome.limitReached) {
+        wx.showToast({ title: `一次最多选 ${MAX_OCR_LINE_SELECTION} 行店名`, icon: 'none' })
         return
       }
-
-      if (this.data.mode === 'text') {
-        const text = this.values!.text.trim()
-        if (!text) { this.setData({ status: 'error', errorMessage: '请粘贴种草文案或聊天记录' }); return }
-        this.shopByPoiId = {}
-        this.setData({
-          status: 'importing', branches: [], selectedPoiIds: [], aiNotes: [],
-          unmatchedShops: [], statusMessage: '', errorMessage: '',
-        })
-        let center: GeoPoint | undefined
-        try { center = await getCurrentLocation() } catch { /* degrade to keyword search */ }
-        try {
-          await this.publishAiResult(await importByAi({
-            mode: 'text',
-            text,
-            ...(center ? { center } : {}),
-            ...(city ? { city } : {}),
-          }), center)
-        } catch {
-          this.setData({ status: 'error', errorMessage: '种草文案识别失败，请稍后重试或改用手动搜索' })
-        }
-        return
-      }
-
-      const imagePath = this.data.imagePath
-      if (!imagePath) { this.setData({ status: 'error', errorMessage: '请先选择一张餐厅截图' }); return }
-      this.shopByPoiId = {}
       this.setData({
-        status: 'importing', branches: [], selectedPoiIds: [], aiNotes: [],
-        unmatchedShops: [], statusMessage: '', errorMessage: '',
+        ocrLines: outcome.lines,
+        ocrSelectedCount: outcome.selectedCount,
+      })
+    },
+
+    onFillOcrToText(this: ImportPage) {
+      const chosen = this.data.ocrLines.filter(item => item.selected).map(item => item.text)
+      const sourceLines = chosen.length > 0 ? chosen : this.data.ocrLines.map(item => item.text)
+      const text = sourceLines.join('\n').trim()
+      if (!text) return
+      this.values!.text = text
+      this.setData({
+        mode: 'text',
+        textValue: text,
+        status: 'idle',
+        branches: [],
+        selectedPoiIds: [],
+        parsedNotes: [],
+        errorMessage: '',
+        statusMessage: '',
+      })
+    },
+
+    async onMatchOcrSelected(this: ImportPage) {
+      if (this.data.status === 'importing') return
+      const selected = this.data.ocrLines.filter(item => item.selected).map(item => item.text)
+      if (!selected.length) {
+        this.setData({ errorMessage: '请先点选至少一行包含餐厅名称的文字' })
+        return
+      }
+      await this.runTextImport(selected.join('\n'))
+    },
+
+    async runTextImport(this: ImportPage, rawText: string) {
+      const text = rawText.trim()
+      if (!text) {
+        this.setData({ status: 'error', errorMessage: '请先输入或粘贴餐厅文案、清单或分享链接' })
+        return
+      }
+      const city = this.values!.city.trim()
+      this.entryByPoiId = {}
+      this.setData({
+        status: 'importing',
+        branches: [],
+        selectedPoiIds: [],
+        parsedNotes: [],
+        statusMessage: '',
+        errorMessage: '',
       })
       let center: GeoPoint | undefined
-      try { center = await getCurrentLocation() } catch { /* degrade to keyword search */ }
+      try { center = await getCurrentLocation() } catch { /* matching can degrade to city/keyword search */ }
       try {
-        const fileId = await uploadTempImportImage(imagePath)
-        await this.publishAiResult(await importByAi({
-          mode: 'image',
-          fileId,
+        await this.publishRuleResult(await parseImportText({
+          text,
           ...(center ? { center } : {}),
           ...(city ? { city } : {}),
         }), center)
       } catch {
-        this.setData({ status: 'error', errorMessage: '截图识别失败，请确认图片大小或改用手动搜索' })
+        this.setData({ status: 'error', errorMessage: '解析失败，请检查内容后重试或改用手动搜索' })
       }
     },
 
-    async publishLinkResult(this: ImportPage, result: LinkImportResult, center?: GeoPoint) {
-      if (result.status === 'search') {
-        const keywords = result.keywords
-        this.setData({ status: 'search', keywords, searchUrl: buildSearchUrl(keywords, this.values!.city) })
+    async onImport(this: ImportPage) {
+      if (this.data.status === 'importing') return
+      if (this.data.mode === 'text') {
+        await this.runTextImport(this.values!.text)
         return
       }
-      if (result.status === 'manual') {
-        this.setData({
-          status: 'manual',
-          statusMessage: '美团和点评的分享页面限制了自动读取。可复制含【店名】的完整分享文案，或切到「截图/种草文案」模式重试。',
-        })
+
+      const imagePath = this.data.imagePath
+      if (!imagePath) {
+        this.setData({ status: 'error', errorMessage: '请先选择一张包含餐厅名称的图片' })
         return
       }
-      let existing = new Set<string>()
-      try { existing = new Set((await listFavorites()).map(item => item.poiId)) } catch { /* best-effort existing marks */ }
-      const branches = result.candidates.map(place => ({
-        ...place,
-        distanceMeters: center ? Math.round(distanceMeters(center, place.location)) : 0,
-        ...(existing.has(place.poiId) ? { status: 'existing' as const } : {}),
-      }))
-      this.setData({ status: 'matched', branches })
+      this.entryByPoiId = {}
+      this.setData({
+        status: 'importing',
+        branches: [],
+        selectedPoiIds: [],
+        parsedNotes: [],
+        ocrLines: [],
+        ocrSelectedCount: 0,
+        statusMessage: '',
+        errorMessage: '',
+      })
+      try {
+        const fileId = await uploadTempImportImage(imagePath)
+        const ocr = await extractImageOcr({ fileId })
+        if (ocr.status === 'ok') {
+          this.setData({
+            status: 'ocrReady',
+            ocrLines: ocr.lines.map(text => ({ text, selected: false })),
+            ocrSelectedCount: 0,
+          })
+          return
+        }
+        if (ocr.status === 'quota_exceeded' || ocr.status === 'unavailable' || ocr.status === 'empty') {
+          this.setData({ status: 'manual', statusMessage: ocr.message })
+        }
+      } catch {
+        this.setData({ status: 'error', errorMessage: '图片取字失败，请确认图片大小或直接粘贴文案' })
+      }
     },
 
-    async publishAiResult(this: ImportPage, result: AiImportResult, center?: GeoPoint) {
-      if (result.status === 'quota_exceeded' || result.status === 'unavailable') {
-        this.setData({ status: 'manual', statusMessage: result.message })
-        return
-      }
+    async publishRuleResult(this: ImportPage, result: RuleTextImportResult, center?: GeoPoint) {
       if (result.status === 'manual') {
         this.setData({
           status: 'manual',
@@ -374,30 +526,25 @@ if (typeof Page === 'function') {
       }
       if (result.status === 'search') {
         const keywords = result.keywords
-        const shop = result.shop
         this.setData({
           status: 'search',
           keywords,
-          searchUrl: buildSearchUrl(keywords, shop?.cityHint || this.values!.city),
-          aiNotes: shop ? [{
-            name: shop.name,
-            ...(shop.branchHint ? { branchHint: shop.branchHint } : {}),
-            dishesText: shop.recommendedDishes.join('、'),
-            ...(shop.reasonSummary ? { reasonSummary: shop.reasonSummary } : {}),
-            sceneTagsText: shop.sceneTags.join(' · '),
-          }] : [],
+          searchUrl: buildSearchUrl(keywords, this.values!.city),
+          parsedNotes: result.recommendedDishes?.length
+            ? [{ name: keywords, dishesText: result.recommendedDishes.join('、') }]
+            : [],
         })
         return
       }
 
       let existing = new Set<string>()
       try { existing = new Set((await listFavorites()).map(item => item.poiId)) } catch { /* best-effort existing marks */ }
-      const flattened = flattenAiImportGroups(result.groups, existing, center)
-      this.shopByPoiId = flattened.shopByPoiId
+      const flattened = flattenRuleImportGroups(result.groups, existing, center)
+      this.entryByPoiId = flattened.entryByPoiId
       this.setData({
         status: 'matched',
         branches: flattened.branches,
-        aiNotes: flattened.aiNotes,
+        parsedNotes: flattened.parsedNotes,
       })
     },
 
@@ -413,11 +560,12 @@ if (typeof Page === 'function') {
       this.setData({ submitting: true, errorMessage: '' })
       try {
         const result = await addFavoriteBatch(this.data.selectedPoiIds)
-        if (this.data.applyAiNotes && result.created.length > 0 && this.shopByPoiId) {
+        if (this.data.applyParsedNotes && result.created.length > 0 && this.entryByPoiId) {
           await Promise.all(result.created.map(poiId => {
-            const shop = this.shopByPoiId?.[poiId]
-            if (!shop) return Promise.resolve()
-            return updateFavorite(poiId, buildAiNotePatch(shop)).catch(() => undefined)
+            const entry = this.entryByPoiId?.[poiId]
+            const patch = entry ? buildRuleNotePatch(entry) : undefined
+            if (!patch) return Promise.resolve()
+            return updateFavorite(poiId, patch).catch(() => undefined)
           }))
         }
         const branches = applyBatchResult(this.data.branches, result as FavoriteBatchResult)

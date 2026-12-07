@@ -105,3 +105,23 @@ it('calls only the link-import cloud function from the import client and support
   expect(page).toContain('url="{{searchUrl}}"')
   expect(page).toContain('url="/pages/place-search/index"')
 })
+
+it('removes AI import and background LLM enrichment from client pages for WeChat personal-entity review compliance', () => {
+  const home = read('miniprogram/pages/home/index.wxml')
+  const importWxml = read('miniprogram/pages/import/index.wxml')
+  const importTs = read('miniprogram/pages/import/index.ts')
+  const settings = read('miniprogram/pages/settings/index.wxml')
+  const recommendTs = read('miniprogram/pages/recommend/index.ts')
+  const detailTs = read('miniprogram/pages/place-detail/index.ts')
+
+  for (const text of [home, importWxml, settings]) {
+    expect(text).not.toMatch(/AI\s*截图|截图识别|种草文案/)
+  }
+  expect(importWxml).toContain('onPasteClipboard')
+  expect(importWxml).toContain('onToggleOcrLine')
+  const pageRuntime = detailTs.slice(detailTs.indexOf('const controller = createPlaceDetailController'))
+  expect(importTs).not.toContain('importByAi')
+  expect(recommendTs).not.toContain('enrichPublicPlaces')
+  expect(pageRuntime).not.toContain('enrichPublicPlaces')
+  expect(pageRuntime).not.toContain('enrichPlace')
+})
