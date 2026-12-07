@@ -1,6 +1,6 @@
 # “最想吃啥”后续部署与发布任务清单
 
-> 当前状态（2026-12-06）：2026-09-21 `wx.getLocation`、`wx.chooseLocation` 权限已开通（§14.3 完成）。**2026-12-04 提审因个人主体涉及「深度合成技术」被拒，当前暂缓处理，完整问题记录、触发代码点与备选过审方案见 [`docs/wechat-review-issues.md`](docs/wechat-review-issues.md)。** 提审功能说明见 `docs/review-feature-list.md`。
+> 当前状态（2026-12-07）：2026-09-21 `wx.getLocation`、`wx.chooseLocation` 权限已开通（§14.3 完成）。2026-12-04 首次功能提审因个人主体涉及「深度合成技术」被拒，完成纯规则批量导入 + 基础印刷体 OCR 整改后，**已于 2026-12-07 通过微信审核并正式发布上线**。完整审核台账与合规红线见 [`docs/wechat-review-issues.md`](docs/wechat-review-issues.md)，提审功能说明见 `docs/review-feature-list.md`。
 
 ## 1. 重新部署最新版本的 7 个云函数
 

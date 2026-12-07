@@ -18,6 +18,9 @@ it('initializes CloudBase with the current environment during app launch', () =>
 
   expect(app).toMatch(/cloudEnvironment:\s*['"]cloud1-d9gwjmdaj73a7dc0d['"]/)
   expect(app).toMatch(/onLaunch\s*\([^)]*\)\s*\{[\s\S]*wx\.cloud\.init\(\{\s*env:\s*this\.globalData\.cloudEnvironment\s*\}\)/)
+  expect(app).toContain('getUpdateManager')
+  expect(app).toContain('onUpdateReady')
+  expect(app).toContain('applyUpdate')
   expect(cloud).toContain('wx.cloud.callFunction')
 })
 

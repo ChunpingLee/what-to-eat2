@@ -12,6 +12,13 @@ interface WxCloudCallResult<T> {
   result: T
 }
 
+interface WxUpdateManager {
+  onCheckForUpdate?(callback: (res: { hasUpdate: boolean }) => void): void
+  onUpdateReady(callback: () => void): void
+  onUpdateFailed?(callback: () => void): void
+  applyUpdate(): void
+}
+
 declare const wx: {
   getLocation(options: {
     type: 'gcj02'
@@ -26,9 +33,11 @@ declare const wx: {
   showModal(options: {
     title: string
     content: string
+    showCancel?: boolean
     confirmText?: string
     confirmColor?: string
   }): Promise<{ confirm: boolean; cancel: boolean }>
+  getUpdateManager?(): WxUpdateManager
   reLaunch(options: { url: string }): void
   switchTab(options: { url: string }): void
   navigateTo(options: { url: string; fail?(error: unknown): void }): void
