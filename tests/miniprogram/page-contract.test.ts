@@ -128,3 +128,24 @@ it('removes AI import and background LLM enrichment from client pages for WeChat
   expect(pageRuntime).not.toContain('enrichPublicPlaces')
   expect(pageRuntime).not.toContain('enrichPlace')
 })
+
+it('exposes native WeChat feedback, contact, share channels and error-state feedback shortcuts', () => {
+  const homeWxml = read('miniprogram/pages/home/index.wxml')
+  const settingsWxml = read('miniprogram/pages/settings/index.wxml')
+  const settingsTs = read('miniprogram/pages/settings/index.ts')
+  const recommendWxml = read('miniprogram/pages/recommend/index.wxml')
+  const importWxml = read('miniprogram/pages/import/index.wxml')
+  const detailWxml = read('miniprogram/pages/place-detail/index.wxml')
+
+  expect(homeWxml).toContain('open-type="contact"')
+  expect(homeWxml).toContain('open-type="feedback"')
+  expect(settingsWxml).toContain('open-type="contact"')
+  expect(settingsWxml).toContain('open-type="feedback"')
+  expect(settingsWxml).toContain('open-type="share"')
+  expect(settingsTs).toContain('onShareAppMessage')
+  expect(settingsTs).toContain('readVersionLabel')
+
+  expect(recommendWxml).toContain('open-type="feedback"')
+  expect(importWxml).toContain('open-type="feedback"')
+  expect(detailWxml).toContain('open-type="feedback"')
+})

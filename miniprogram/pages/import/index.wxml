@@ -43,7 +43,12 @@
     </button>
   </view>
 
-  <view wx:if="{{status === 'error'}}" class="error">{{errorMessage}}</view>
+  <view wx:if="{{status === 'error'}}" class="error">
+    <view class="error-text">{{errorMessage}}</view>
+    <view class="error-feedback-row">
+      <button class="error-feedback-btn" open-type="feedback">{{mode === 'ocr' ? '反馈识别问题 ›' : '遇到问题？一键反馈 ›'}}</button>
+    </view>
+  </view>
 
   <view wx:if="{{status === 'ocrReady' && ocrLines.length}}" class="card ocr-card">
     <view class="ocr-head">

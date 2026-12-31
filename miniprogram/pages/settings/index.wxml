@@ -65,6 +65,54 @@
     </view>
   </view>
 
+  <view class="card feedback-card">
+    <view class="card-head">
+      <view class="card-title">反馈与交流</view>
+      <view wx:if="{{versionLabel}}" class="version-pill">{{versionLabel}}</view>
+    </view>
+    <view class="feedback-list">
+      <button
+        class="feedback-row"
+        open-type="contact"
+        session-from="settings-feedback"
+        send-message-title="最想吃啥 · 意见与建议"
+        send-message-path="/pages/settings/index"
+      >
+        <view class="feedback-icon feedback-icon-contact">💬</view>
+        <view class="feedback-main">
+          <view class="feedback-title-row">
+            <text class="feedback-title">联系开发者</text>
+            <text class="feedback-badge">可私聊</text>
+          </view>
+          <view class="feedback-sub">提建议 / 反馈问题，手机即时回复</view>
+        </view>
+        <text class="feedback-arrow">›</text>
+      </button>
+
+      <button class="feedback-row" open-type="feedback">
+        <view class="feedback-icon feedback-icon-bug">🐞</view>
+        <view class="feedback-main">
+          <view class="feedback-title-row">
+            <text class="feedback-title">问题反馈</text>
+          </view>
+          <view class="feedback-sub">微信官方通道，自动附带机型与日志</view>
+        </view>
+        <text class="feedback-arrow">›</text>
+      </button>
+
+      <button class="feedback-row" open-type="share">
+        <view class="feedback-icon feedback-icon-share">💌</view>
+        <view class="feedback-main">
+          <view class="feedback-title-row">
+            <text class="feedback-title">推荐给爱吃的朋友</text>
+          </view>
+          <view class="feedback-sub">把这份决定吃什么的清单分享出去</view>
+        </view>
+        <text class="feedback-arrow">›</text>
+      </button>
+    </view>
+  </view>
+
   <view class="card info-card">
     <view class="info-title">数据与隐私边界</view>
     <view class="info-row">

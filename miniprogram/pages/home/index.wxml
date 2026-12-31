@@ -2,6 +2,16 @@
   <view class="header">
     <view class="headline">想吃</view>
     <view class="header-actions">
+      <button
+        class="header-pill header-pill-contact"
+        open-type="contact"
+        session-from="home-header-feedback"
+        send-message-title="最想吃啥 · 意见与建议"
+        send-message-path="/pages/home/index"
+        aria-label="联系开发者反馈建议"
+      >
+        <text>💬</text>
+      </button>
       <navigator url="/pages/import/index" class="header-pill" aria-label="粘贴分享链接导入">
         <text>🔗 导入</text>
       </navigator>
@@ -76,8 +86,11 @@
     </view>
 
     <view wx:if="{{status === 'error'}}" class="error">
-      <text>加载失败：{{errorMessage}}</text>
-      <button class="error-retry" bindtap="onRetry">重试</button>
+      <view class="error-text">加载失败：{{errorMessage}}</view>
+      <view class="error-actions">
+        <button class="error-feedback-btn" open-type="feedback">遇到问题？一键反馈 ›</button>
+        <button class="error-retry" bindtap="onRetry">重试</button>
+      </view>
     </view>
 
     <block wx:if="{{items.length}}">

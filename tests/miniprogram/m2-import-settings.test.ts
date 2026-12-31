@@ -6,7 +6,7 @@ import {
   flattenRuleImportGroups,
   toggleOcrLineSelection,
 } from '../../miniprogram/pages/import/index'
-import { computeFoodStats, createDeleteAccountAction } from '../../miniprogram/pages/settings/index'
+import { computeFoodStats, createDeleteAccountAction, readVersionLabel } from '../../miniprogram/pages/settings/index'
 
 describe('M2 AI import helpers and settings food stats', () => {
   it('builds personal favorite patch from extracted shop metadata', () => {
@@ -145,5 +145,15 @@ describe('M2 AI import helpers and settings food stats', () => {
     const toggled = toggleOcrLineSelection(initial, 2, 5)
     expect(toggled.selectedCount).toBe(3)
     expect(toggled.lines[2].selected).toBe(true)
+  })
+
+  it('formats Mini Program version labels safely across environments', () => {
+    expect(readVersionLabel(() => ({ miniProgram: { version: '0.3.1', envVersion: 'release' } }))).toBe('v0.3.1')
+    expect(readVersionLabel(() => ({ miniProgram: { version: 'v1.0.0', envVersion: 'release' } }))).toBe('v1.0.0')
+    expect(readVersionLabel(() => ({ miniProgram: { version: '', envVersion: 'trial' } }))).toBe('体验版')
+    expect(readVersionLabel(() => ({ miniProgram: { envVersion: 'develop' } }))).toBe('开发版')
+    expect(readVersionLabel(() => ({ miniProgram: { envVersion: 'release' } }))).toBe('')
+    expect(readVersionLabel(() => undefined)).toBe('')
+    expect(readVersionLabel(() => { throw new Error('unavailable') })).toBe('')
   })
 })

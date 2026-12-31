@@ -19,6 +19,14 @@ interface WxUpdateManager {
   applyUpdate(): void
 }
 
+interface WxAccountInfo {
+  miniProgram?: {
+    appId?: string
+    envVersion?: 'develop' | 'trial' | 'release' | string
+    version?: string
+  }
+}
+
 declare const wx: {
   getLocation(options: {
     type: 'gcj02'
@@ -38,6 +46,7 @@ declare const wx: {
     confirmColor?: string
   }): Promise<{ confirm: boolean; cancel: boolean }>
   getUpdateManager?(): WxUpdateManager
+  getAccountInfoSync?(): WxAccountInfo
   reLaunch(options: { url: string }): void
   switchTab(options: { url: string }): void
   navigateTo(options: { url: string; fail?(error: unknown): void }): void

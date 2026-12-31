@@ -46,6 +46,24 @@
   border-color: #1E1916;
 }
 
+.header-pill-contact {
+  width: 62rpx;
+  padding: 0;
+  font-size: 28rpx;
+  background: var(--tag-bg);
+  border-color: rgba(217, 93, 57, 0.28);
+  transition: transform 0.1s ease;
+}
+
+.header-pill-contact:active {
+  transform: scale(0.95);
+}
+
+.theme-popzine .header-pill-contact {
+  background: #FFD23F;
+  border-color: #1E1916;
+}
+
 /* ---------- 搜索条 ---------- */
 .search-bar {
   display: flex;
@@ -281,9 +299,17 @@
 .error {
   margin-top: 32rpx;
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14rpx;
+}
+
+.error-actions {
+  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16rpx;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 14rpx;
 }
 
 .error-retry {

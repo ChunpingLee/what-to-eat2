@@ -21,6 +21,25 @@ export interface FoodStats {
   dishesCount: number
 }
 
+export function readVersionLabel(getAccountInfo?: () => WxAccountInfo | undefined): string {
+  let info: WxAccountInfo | undefined
+  try {
+    info = getAccountInfo
+      ? getAccountInfo()
+      : (typeof wx !== 'undefined' ? wx.getAccountInfoSync?.() : undefined)
+  } catch {
+    return ''
+  }
+
+  const version = info?.miniProgram?.version?.trim()
+  if (version) return `v${version.replace(/^v/i, '')}`
+
+  const envVersion = info?.miniProgram?.envVersion
+  if (envVersion === 'trial') return '体验版'
+  if (envVersion === 'develop') return '开发版'
+  return ''
+}
+
 export function computeFoodStats(entries: readonly FavoriteEntry[]): FoodStats {
   let want = 0
   let visited = 0
@@ -65,6 +84,7 @@ interface SettingsData {
   theme: ThemeId
   themeOptions: readonly ThemeOption[]
   stats: FoodStats
+  versionLabel: string
   deleting: boolean
   errorMessage: string
 }
@@ -81,6 +101,7 @@ interface SettingsPage {
   onShow(): void
   onSelectTheme(event: ThemeSelectEvent): void
   onDeleteAccount(): Promise<void>
+  onShareAppMessage(): MiniProgramShareMessage
 }
 
 const deleteAccountAction = createDeleteAccountAction({
@@ -107,6 +128,7 @@ if (typeof Page === 'function') {
       theme: readTheme(),
       themeOptions: THEME_OPTIONS,
       stats: { total: 0, want: 0, visited: 0, love: 0, avoid: 0, dishesCount: 0 },
+      versionLabel: readVersionLabel(),
       deleting: false,
       errorMessage: '',
     },
@@ -140,6 +162,13 @@ if (typeof Page === 'function') {
         this.setData({ errorMessage: message })
       } finally {
         this.setData({ deleting: false })
+      }
+    },
+
+    onShareAppMessage(this: SettingsPage): MiniProgramShareMessage {
+      return {
+        title: '不知道吃啥？把你的私藏美食清单放进来摇一摇！',
+        path: '/pages/home/index',
       }
     },
   })

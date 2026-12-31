@@ -170,8 +170,12 @@
     <text>无法使用当前位置，可手动选择本次查询地点。</text>
     <button class="notice-action" disabled="{{status === 'loading'}}" bindtap="onManualLocation">手动选择地点</button>
   </view>
-  <view wx:if="{{status === 'error'}}" class="error">{{errorMessage}}</view>
-  <view wx:if="{{errorMessage && status !== 'error'}}" class="error">{{errorMessage}}</view>
+  <view wx:if="{{status === 'error' || errorMessage}}" class="error">
+    <view class="error-text">{{errorMessage || '推荐加载失败，请稍后重试'}}</view>
+    <view class="error-feedback-row">
+      <button class="error-feedback-btn" open-type="feedback">遇到问题？一键反馈 ›</button>
+    </view>
+  </view>
   <view wx:if="{{stale}}" class="notice">正在使用稍早更新的门店数据（{{sourceUpdatedAt}}）。</view>
   <view wx:if="{{status === 'empty'}}" class="empty">
     <view class="empty-emoji">🍽️</view>

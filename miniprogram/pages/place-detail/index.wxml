@@ -4,7 +4,12 @@
     <text>正在查询公开餐厅信息…</text>
   </view>
 
-  <view wx:if="{{status === 'error'}}" class="error">无法打开餐厅详情：{{errorMessage}}</view>
+  <view wx:if="{{status === 'error'}}" class="error">
+    <view class="error-text">无法打开餐厅详情：{{errorMessage}}</view>
+    <view class="error-feedback-row">
+      <button class="error-feedback-btn" open-type="feedback">遇到问题？一键反馈 ›</button>
+    </view>
+  </view>
 
   <view wx:if="{{status === 'ready' && place}}" class="detail">
     <view wx:if="{{photoSlides.length}}" class="photos-wrap">
@@ -178,7 +183,12 @@
       <button class="notes-empty-btn" loading="{{adding}}" disabled="{{adding}}" bindtap="onAddFavorite">+ 加入想吃</button>
     </view>
 
-    <view wx:if="{{errorMessage}}" class="error">{{errorMessage}}</view>
+    <view wx:if="{{errorMessage}}" class="error">
+      <view class="error-text">{{errorMessage}}</view>
+      <view class="error-feedback-row">
+        <button class="error-feedback-btn" open-type="feedback">遇到问题？一键反馈 ›</button>
+      </view>
+    </view>
   </view>
 
   <view wx:if="{{status === 'ready' && place}}" class="sticky-bar detail-sticky">

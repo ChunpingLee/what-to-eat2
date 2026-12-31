@@ -51,7 +51,8 @@
 
 /* ---------- Bento 美食资产 ---------- */
 .bento-card,
-.theme-card {
+.theme-card,
+.feedback-card {
   margin-bottom: 24rpx;
 }
 
@@ -225,6 +226,128 @@
   font-size: 20rpx;
   color: var(--sub);
   line-height: 1.4;
+}
+
+/* ---------- 反馈与交流 ---------- */
+.version-pill {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--tag-soft);
+  color: var(--sub);
+  font-size: 20rpx;
+  font-weight: 600;
+  border: var(--border-w) solid transparent;
+}
+
+.theme-popzine .version-pill {
+  border-color: #1E1916;
+  color: var(--title);
+}
+
+.feedback-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.feedback-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  padding: 20rpx 6rpx;
+  text-align: left;
+  border-radius: 16rpx;
+  border-bottom: 2rpx solid var(--line);
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.feedback-row:last-child {
+  border-bottom: none;
+  padding-bottom: 8rpx;
+}
+
+.feedback-row:first-child {
+  padding-top: 8rpx;
+}
+
+.feedback-row:active {
+  background: var(--tag-soft);
+  transform: scale(0.99);
+}
+
+.feedback-icon {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 18rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32rpx;
+  flex-shrink: 0;
+  border: var(--border-w) solid transparent;
+}
+
+.feedback-icon-contact {
+  background: var(--tag-bg);
+}
+
+.feedback-icon-bug {
+  background: var(--accent-mint);
+}
+
+.feedback-icon-share {
+  background: var(--surface);
+}
+
+.theme-popzine .feedback-icon {
+  border-color: #1E1916;
+}
+
+.feedback-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.feedback-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.feedback-title {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: var(--title);
+}
+
+.feedback-badge {
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: var(--primary);
+  color: var(--primary-text);
+  font-size: 18rpx;
+  font-weight: 700;
+  border: var(--border-w) solid transparent;
+}
+
+.theme-popzine .feedback-badge {
+  border-color: #1E1916;
+}
+
+.feedback-sub {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: var(--sub);
+  line-height: 1.4;
+}
+
+.feedback-arrow {
+  font-size: 34rpx;
+  color: var(--sub2);
+  font-weight: 500;
+  line-height: 1;
+  padding-right: 4rpx;
+  flex-shrink: 0;
 }
 
 /* ---------- 隐私说明 ---------- */
