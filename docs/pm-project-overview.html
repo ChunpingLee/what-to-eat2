@@ -1,0 +1,1427 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>最想吃啥 · 产品经理视角复盘与 AI 产出全景</title>
+  <style>
+    :root,
+    .theme-editorial {
+      --bg: #F7F4EE;
+      --bg-alt: #EFE9DF;
+      --card: #FFFFFF;
+      --surface: #F3EFE8;
+      --primary: #D95D39;
+      --primary-deep: #BF4B2A;
+      --primary-grad: linear-gradient(135deg, #EB774B, #D95D39);
+      --primary-text: #FFFFFF;
+      --title: #2B211C;
+      --sub: #6B635D;
+      --sub2: #9A928C;
+      --tag-bg: #FDEFE6;
+      --tag-text: #B84725;
+      --tag-soft: #F3EFE8;
+      --accent-ok: #2F5D46;
+      --accent-mint: #E6EFE9;
+      --line: #E6DFD3;
+      --hero-bg: linear-gradient(145deg, #D95D39 0%, #E87A48 56%, #F29559 100%);
+      --hero-title: #FFFFFF;
+      --hero-sub: rgba(255, 248, 240, 0.94);
+      --hero-chip-bg: rgba(255, 255, 255, 0.22);
+      --hero-chip-text: #FFFFFF;
+      --hero-border: 1px solid rgba(217, 93, 57, 0.2);
+      --border-w: 1px;
+      --radius-card: 20px;
+      --radius-pill: 999px;
+      --shadow: 0 6px 24px rgba(43, 33, 28, 0.05);
+      --shadow-lift: 0 14px 34px rgba(217, 93, 57, 0.16);
+      --nav-bg: rgba(247, 244, 238, 0.88);
+    }
+
+    .theme-popzine {
+      --bg: #FFF8E2;
+      --bg-alt: #FFEAB5;
+      --card: #FFFFFF;
+      --surface: #FFF3CC;
+      --primary: #FF5A36;
+      --primary-deep: #E64825;
+      --primary-grad: #FF5A36;
+      --primary-text: #FFFFFF;
+      --title: #1E1916;
+      --sub: #4F463F;
+      --sub2: #756A61;
+      --tag-bg: #FFEAB5;
+      --tag-text: #1E1916;
+      --tag-soft: #FFF3CC;
+      --accent-ok: #137A86;
+      --accent-mint: #B9F3EE;
+      --line: #1E1916;
+      --hero-bg: #FFD23F;
+      --hero-title: #1E1916;
+      --hero-sub: #3E332B;
+      --hero-chip-bg: #FFFFFF;
+      --hero-chip-text: #1E1916;
+      --hero-border: 2px solid #1E1916;
+      --border-w: 2px;
+      --radius-card: 18px;
+      --radius-pill: 14px;
+      --shadow: 5px 5px 0 #1E1916;
+      --shadow-lift: 7px 7px 0 #1E1916;
+      --nav-bg: rgba(255, 248, 226, 0.92);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--title);
+      line-height: 1.65;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.88em;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: var(--tag-soft);
+      color: var(--tag-text);
+    }
+
+    /* 顶部吸顶导航 */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      background: var(--nav-bg);
+      border-bottom: var(--border-w) solid var(--line);
+    }
+
+    .topbar-inner {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 16px;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: var(--primary-grad);
+      color: #FFFFFF;
+      border: var(--border-w) solid var(--line);
+      font-size: 17px;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 14px;
+      color: var(--sub);
+      flex-wrap: wrap;
+    }
+
+    .nav-links a:hover {
+      color: var(--primary);
+    }
+
+    .theme-switch {
+      display: inline-flex;
+      padding: 4px;
+      border-radius: var(--radius-pill);
+      background: var(--card);
+      border: var(--border-w) solid var(--line);
+      gap: 4px;
+    }
+
+    .theme-btn {
+      border: none;
+      background: transparent;
+      padding: 5px 12px;
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--sub);
+      transition: all 0.16s ease;
+    }
+
+    .theme-btn.active {
+      background: var(--primary);
+      color: #FFFFFF;
+    }
+
+    /* 主容器 */
+    .container {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 32px 24px 80px;
+    }
+
+    .section {
+      margin-top: 56px;
+      scroll-margin-top: 76px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 22px;
+      flex-wrap: wrap;
+    }
+
+    .section-kicker {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: var(--radius-pill);
+      background: var(--tag-bg);
+      color: var(--tag-text);
+      border: var(--border-w) solid var(--line);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      margin-bottom: 8px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: clamp(22px, 3vw, 30px);
+      line-height: 1.25;
+      font-weight: 800;
+    }
+
+    .section-desc {
+      margin: 6px 0 0;
+      color: var(--sub);
+      font-size: 15px;
+      max-width: 720px;
+    }
+
+    /* Hero */
+    .hero {
+      border-radius: 26px;
+      padding: clamp(28px, 4vw, 48px);
+      background: var(--hero-bg);
+      color: var(--hero-title);
+      border: var(--hero-border);
+      box-shadow: var(--shadow-lift);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero::after {
+      content: '';
+      position: absolute;
+      top: -90px;
+      right: -70px;
+      width: 280px;
+      height: 280px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.14);
+      pointer-events: none;
+    }
+
+    .hero-pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .hero-pill {
+      padding: 5px 14px;
+      border-radius: var(--radius-pill);
+      background: var(--hero-chip-bg);
+      color: var(--hero-chip-text);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .theme-popzine .hero-pill {
+      border: 2px solid #1E1916;
+    }
+
+    .hero h1 {
+      margin: 0;
+      font-size: clamp(28px, 4.2vw, 44px);
+      line-height: 1.2;
+      font-weight: 900;
+      position: relative;
+      z-index: 1;
+    }
+
+    .hero-lead {
+      margin: 16px 0 0;
+      font-size: clamp(15px, 1.8vw, 18px);
+      color: var(--hero-sub);
+      max-width: 820px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .hero-actions {
+      margin-top: 24px;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      position: relative;
+      z-index: 1;
+    }
+
+    .btn-hero {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 20px;
+      border-radius: var(--radius-pill);
+      font-size: 14px;
+      font-weight: 700;
+      background: #FFFFFF;
+      color: #C44A26;
+      border: 2px solid rgba(255, 255, 255, 0.9);
+      transition: transform 0.15s ease;
+    }
+
+    .theme-popzine .btn-hero {
+      background: #FF5A36;
+      color: #FFFFFF;
+      border: 2px solid #1E1916;
+      box-shadow: 4px 4px 0 #1E1916;
+    }
+
+    .btn-hero-ghost {
+      background: var(--hero-chip-bg);
+      color: var(--hero-title);
+      border: 1.5px solid rgba(255, 255, 255, 0.45);
+    }
+
+    .theme-popzine .btn-hero-ghost {
+      background: #FFFFFF;
+      color: #1E1916;
+      border: 2px solid #1E1916;
+      box-shadow: 4px 4px 0 #1E1916;
+    }
+
+    .btn-hero:hover {
+      transform: translateY(-2px);
+    }
+
+    /* 指标 Bento Grid */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 16px;
+      margin-top: 22px;
+    }
+
+    .metric-card {
+      background: var(--card);
+      border-radius: var(--radius-card);
+      padding: 20px 18px;
+      border: var(--border-w) solid var(--line);
+      box-shadow: var(--shadow);
+    }
+
+    .metric-num {
+      font-size: 28px;
+      font-weight: 900;
+      color: var(--primary);
+      line-height: 1.15;
+    }
+
+    .metric-label {
+      margin-top: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--title);
+    }
+
+    .metric-sub {
+      margin-top: 4px;
+      font-size: 12px;
+      color: var(--sub);
+    }
+
+    /* 通用卡片 */
+    .card {
+      background: var(--card);
+      border-radius: var(--radius-card);
+      padding: 24px;
+      border: var(--border-w) solid var(--line);
+      box-shadow: var(--shadow);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    @media (max-width: 900px) {
+      .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 680px) {
+      .grid-2,
+      .grid-3 { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+
+    /* 痛点卡片 */
+    .pain-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: var(--radius-pill);
+      background: var(--tag-bg);
+      color: var(--tag-text);
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .card p {
+      margin: 0;
+      color: var(--sub);
+      font-size: 14px;
+    }
+
+    /* 业务闭环流程图 */
+    .flow-strip {
+      margin-top: 20px;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 900px) {
+      .flow-strip { grid-template-columns: 1fr; }
+    }
+
+    .flow-node {
+      background: var(--card);
+      border-radius: 18px;
+      padding: 18px 16px;
+      border: var(--border-w) solid var(--line);
+      box-shadow: var(--shadow);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .flow-step {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--primary);
+      letter-spacing: 0.06em;
+    }
+
+    .flow-title {
+      font-size: 15px;
+      font-weight: 800;
+    }
+
+    .flow-detail {
+      font-size: 12.5px;
+      color: var(--sub);
+    }
+
+    /* 交互式权重模拟器 */
+    .sim-box {
+      margin-top: 20px;
+      display: grid;
+      grid-template-columns: 1.05fr 1.35fr;
+      gap: 22px;
+      align-items: center;
+    }
+
+    @media (max-width: 820px) {
+      .sim-box { grid-template-columns: 1fr; }
+    }
+
+    .sim-toggles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .sim-toggle {
+      padding: 8px 14px;
+      border-radius: var(--radius-pill);
+      border: var(--border-w) solid var(--line);
+      background: var(--tag-soft);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--sub);
+      transition: all 0.15s ease;
+    }
+
+    .sim-toggle.on {
+      background: var(--primary);
+      color: #FFFFFF;
+      border-color: var(--primary);
+    }
+
+    .theme-popzine .sim-toggle.on {
+      border-color: #1E1916;
+    }
+
+    .weight-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .w-row {
+      display: grid;
+      grid-template-columns: 96px 1fr 56px;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+    }
+
+    .w-label {
+      font-weight: 700;
+      color: var(--title);
+    }
+
+    .w-track {
+      height: 14px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: var(--border-w) solid var(--line);
+      overflow: hidden;
+    }
+
+    .w-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--primary-grad);
+      transition: width 0.25s ease, opacity 0.25s ease;
+    }
+
+    .w-row.missing .w-label,
+    .w-row.missing .w-pct {
+      color: var(--sub2);
+      text-decoration: line-through;
+    }
+
+    .w-pct {
+      text-align: right;
+      font-weight: 800;
+      color: var(--primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* AI 全生命周期 6 阶段卡片 */
+    .ai-stage-card {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .stage-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .stage-no {
+      padding: 4px 11px;
+      border-radius: var(--radius-pill);
+      background: var(--tag-bg);
+      color: var(--tag-text);
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .stage-metric {
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-mint);
+      color: var(--accent-ok);
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+
+    .theme-popzine .stage-metric {
+      border: 1.5px solid #1E1916;
+      color: #1E1916;
+    }
+
+    .role-split {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 13.5px;
+    }
+
+    .role-item {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--surface);
+    }
+
+    .role-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--primary);
+      margin-bottom: 2px;
+    }
+
+    /* 案例 Tabs */
+    .case-tabs {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+
+    .case-tab {
+      padding: 10px 18px;
+      border-radius: var(--radius-pill);
+      border: var(--border-w) solid var(--line);
+      background: var(--card);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--sub);
+      transition: all 0.15s ease;
+    }
+
+    .case-tab.active {
+      background: var(--primary);
+      color: #FFFFFF;
+      border-color: var(--primary);
+      box-shadow: var(--shadow);
+    }
+
+    .theme-popzine .case-tab.active {
+      border-color: #1E1916;
+    }
+
+    .case-panel {
+      display: none;
+    }
+
+    .case-panel.active {
+      display: block;
+    }
+
+    .case-columns {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+      margin-top: 16px;
+    }
+
+    @media (max-width: 760px) {
+      .case-columns { grid-template-columns: 1fr; }
+    }
+
+    .case-subbox {
+      padding: 18px;
+      border-radius: 16px;
+      background: var(--surface);
+      border: var(--border-w) solid var(--line);
+    }
+
+    .case-subbox h4 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      font-weight: 800;
+    }
+
+    .clean-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13.5px;
+      color: var(--sub);
+    }
+
+    .clean-list li + li {
+      margin-top: 6px;
+    }
+
+    .clean-list strong {
+      color: var(--title);
+    }
+
+    /* 截图画廊 */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    @media (max-width: 960px) {
+      .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 520px) {
+      .gallery-grid { grid-template-columns: 1fr; }
+    }
+
+    .shot-card {
+      background: var(--card);
+      border-radius: var(--radius-card);
+      padding: 14px;
+      border: var(--border-w) solid var(--line);
+      box-shadow: var(--shadow);
+      cursor: zoom-in;
+      transition: transform 0.16s ease;
+    }
+
+    .shot-card:hover {
+      transform: translateY(-4px);
+    }
+
+    .shot-img-wrap {
+      border-radius: 14px;
+      overflow: hidden;
+      background: var(--surface);
+      border: var(--border-w) solid var(--line);
+      aspect-ratio: 9 / 19;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .shot-img-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .shot-title {
+      margin-top: 12px;
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .shot-cap {
+      margin-top: 4px;
+      font-size: 12.5px;
+      color: var(--sub);
+    }
+
+    /* 时间线 */
+    .timeline {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    @media (max-width: 900px) {
+      .timeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 560px) {
+      .timeline { grid-template-columns: 1fr; }
+    }
+
+    .tl-item {
+      background: var(--card);
+      border-radius: var(--radius-card);
+      padding: 20px;
+      border: var(--border-w) solid var(--line);
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .tl-ver {
+      display: inline-block;
+      align-self: flex-start;
+      padding: 4px 12px;
+      border-radius: var(--radius-pill);
+      background: var(--tag-bg);
+      color: var(--tag-text);
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(20, 16, 14, 0.84);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .lightbox.open {
+      display: flex;
+    }
+
+    .lightbox-inner {
+      max-width: 440px;
+      width: 100%;
+      text-align: center;
+      color: #FFFFFF;
+    }
+
+    .lightbox-inner img {
+      max-height: 78vh;
+      width: auto;
+      max-width: 100%;
+      border-radius: 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    .lightbox-caption {
+      margin-top: 12px;
+      font-size: 14px;
+      color: rgba(255, 255, 255, 0.9);
+    }
+
+    .lightbox-close {
+      margin-top: 12px;
+      padding: 8px 18px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: rgba(255, 255, 255, 0.14);
+      color: #FFFFFF;
+      font-size: 13px;
+    }
+
+    .footer {
+      margin-top: 64px;
+      padding-top: 24px;
+      border-top: var(--border-w) solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: var(--sub);
+    }
+
+    @media print {
+      .topbar,
+      .hero-actions,
+      .case-tabs,
+      .lightbox { display: none !important; }
+      .case-panel { display: block !important; margin-bottom: 18px; }
+      body { background: #FFFFFF; }
+      .card, .metric-card, .shot-card, .tl-item { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body class="theme-editorial">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-badge">🍜</span>
+        <span>最想吃啥 · PM × AI 项目全景</span>
+      </div>
+      <nav class="nav-links" aria-label="页面导航">
+        <a href="#overview">项目总览</a>
+        <a href="#loop">产品闭环</a>
+        <a href="#ai-output">AI 产出</a>
+        <a href="#cases">高光案例</a>
+        <a href="#gallery">真机画廊</a>
+        <a href="#timeline">演进与方法论</a>
+      </nav>
+      <div class="theme-switch" role="group" aria-label="双主题切换">
+        <button class="theme-btn active" type="button" data-theme="editorial">暖纸杂志</button>
+        <button class="theme-btn" type="button" data-theme="popzine">多巴胺贴纸</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero -->
+    <section id="overview" class="hero">
+      <div class="hero-pill-row">
+        <span class="hero-pill">1 名产品经理 × AI 全栈协作</span>
+        <span class="hero-pill">微信小程序 · 2026-12-07 正式发布</span>
+        <span class="hero-pill">右上角可实时切换 V3 双皮肤</span>
+      </div>
+      <h1>把收藏夹里的餐厅变成<br />「此刻离你最近、10 秒就能拍板」的美食决策助手</h1>
+      <p class="hero-lead">
+        「最想吃啥」由 1 位产品经理主导需求定义、体验验收与合规决策，AI 作为全栈研发与视觉原型伙伴从 0 到 1 协同交付。
+        不抓取公域榜单、不做社交噪声，只专注解决吃货最真实的两件事：<strong>收藏别吃灰，饭点别纠结</strong>。
+      </p>
+      <div class="hero-actions">
+        <a class="btn-hero" href="#ai-output">查看 AI 全周期产出</a>
+        <a class="btn-hero btn-hero-ghost" href="#cases">看微信审核 1 天逆转案例</a>
+        <a class="btn-hero btn-hero-ghost" href="#gallery">真机截图画廊</a>
+      </div>
+    </section>
+
+    <!-- 指标 Bento -->
+    <section class="metrics-grid" aria-label="项目交付数据">
+      <div class="metric-card">
+        <div class="metric-num">61 次</div>
+        <div class="metric-label">Git 迭代提交</div>
+        <div class="metric-sub">覆盖 V1 → V3 → 审核过审全历程</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-num">21,509</div>
+        <div class="metric-label">手写源码与测试行</div>
+        <div class="metric-sub">原生 TS/WXML + Node 16 云函数</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-num">6 页 + 9 函数</div>
+        <div class="metric-label">完整前后端架构</div>
+        <div class="metric-sub">7 个个人版线上 + 2 个企业版留档</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-num">365 条</div>
+        <div class="metric-label">Vitest 自动化防线</div>
+        <div class="metric-sub">24 个测试文件守住隐私与逻辑底线</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-num">4 套</div>
+        <div class="metric-label">交互式 HTML 原型</div>
+        <div class="metric-sub">看图拍板替代多轮文字拉扯</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-num">12-07</div>
+        <div class="metric-label">正式过审上线</div>
+        <div class="metric-sub">12-04 被拒后快速重构一次复审通过</div>
+      </div>
+    </section>
+
+    <!-- 产品洞察与业务闭环 -->
+    <section id="loop" class="section">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">PRODUCT INSIGHT & LOOP</span>
+          <h2 class="section-title">产品洞察与核心业务闭环</h2>
+          <p class="section-desc">市面上的平台在卖券和看榜单，我们专注解决外食决策的最后 10 分钟摩擦。</p>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <span class="pain-badge">痛点 1 · 收藏即吃灰</span>
+          <h3>种草渠道碎片化，到饭点找不到店</h3>
+          <p>小红书点赞、微信群聊接龙、美团/点评分享链接散落各处；站到某商圈时，根本想不起来“我收藏的店里哪家离我现在最近、必点什么菜”。</p>
+        </div>
+        <div class="card">
+          <span class="pain-badge">痛点 2 · 站街 30 分钟</span>
+          <h3>公域榜单失真，无法贴合当下约束</h3>
+          <p>打分受刷单与商业投放影响；用户真正需要的是按“步行 15 分钟 / 人均 ¥50 内 / 一人快吃 / 避开上次踩雷店”快速给 Top 1，或摇个魔方替我拍板。</p>
+        </div>
+      </div>
+
+      <div class="flow-strip" aria-label="业务闭环">
+        <div class="flow-node">
+          <span class="flow-step">STEP 01 · COLLECT</span>
+          <div class="flow-title">多入口快速入库</div>
+          <div class="flow-detail">全城搜店 · 剪贴板链接/清单批量解析 · 基础印刷体 OCR 取字</div>
+        </div>
+        <div class="flow-node">
+          <span class="flow-step">STEP 02 · CURATE</span>
+          <div class="flow-title">私人美食资产</div>
+          <div class="flow-detail">想去吃 / 红榜 / 避雷标记，必点菜与私密备注严格仅本人可见</div>
+        </div>
+        <div class="flow-node">
+          <span class="flow-step">STEP 03 · RANK</span>
+          <div class="flow-title">首页按距离排队</div>
+          <div class="flow-detail">本地快照秒开 + 列表/地图双视图，「今晚就吃它」突出最近一家</div>
+        </div>
+        <div class="flow-node">
+          <span class="flow-step">STEP 04 · DECIDE</span>
+          <div class="flow-title">帮你挑 &amp; 3D 魔方</div>
+          <div class="flow-detail">8 大日常场景 + 透明加权 + 6 面真实餐厅 3D 魔方 10 秒拍板</div>
+        </div>
+        <div class="flow-node">
+          <span class="flow-step">STEP 05 · GO</span>
+          <div class="flow-title">高德 V5 档案到店</div>
+          <div class="flow-detail">真实招牌菜、商场楼层、整周时间、静态导航小地图与脱敏分享</div>
+        </div>
+      </div>
+
+      <!-- 可交互权重演示 -->
+      <div class="card sim-box">
+        <div>
+          <span class="pain-badge">产品不变量交互演示 · 诚实推荐打分</span>
+          <h3>缺数据不编造，自动剔除并重归一化权重</h3>
+          <p>
+            很多推荐系统会给缺评分或无人均的门店填“默认均值”，这会误导用户。我们的设计底线是：
+            <strong>仅用真实字段参与打分，缺失维度直接退出并把其余维度等比归一化到 100%</strong>。点击右侧维度体验效果：
+          </p>
+          <div class="sim-toggles" id="weightToggles">
+            <button type="button" class="sim-toggle on" data-dim="category">品类匹配 (35%)</button>
+            <button type="button" class="sim-toggle on" data-dim="distance">距离/路程 (30%)</button>
+            <button type="button" class="sim-toggle on" data-dim="rating">高德评分 (20%)</button>
+            <button type="button" class="sim-toggle on" data-dim="budget">预算匹配 (10%)</button>
+            <button type="button" class="sim-toggle on" data-dim="completeness">资料完整 (5%)</button>
+          </div>
+        </div>
+        <div class="weight-bars" id="weightBars"></div>
+      </div>
+    </section>
+
+    <!-- AI 全生命周期产出 -->
+    <section id="ai-output" class="section">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">AI DELIVERABLES ACROSS SDLC</span>
+          <h2 class="section-title">AI 在本项目全生命周期中的真实产出</h2>
+          <p class="section-desc">不是“让 AI 随便生成几页 Demo”，而是 PM 掌舵方向、AI 扛起设计原型到生产上线全链路交付。</p>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <article class="card ai-stage-card">
+          <div class="stage-top">
+            <span class="stage-no">01 · 需求规划与规格</span>
+            <span class="stage-metric">4 份规格 + 2 份手册</span>
+          </div>
+          <h3>体系化产品文档与不变量</h3>
+          <div class="role-split">
+            <div class="role-item"><span class="role-tag">PM 决策</span><br />定义产品定位、推荐维度优先级与严格个人隐私边界</div>
+            <div class="role-item"><span class="role-tag">AI 产出</span><br />产出 V1/V2/V3 规格计划、数据架构与 <code>AGENTS.md</code> / <code>CLAUDE.md</code> 工程约束</div>
+          </div>
+        </article>
+
+        <article class="card ai-stage-card">
+          <div class="stage-top">
+            <span class="stage-no">02 · UI / 交互高保真原型</span>
+            <span class="stage-metric">4 套 HTML 原型</span>
+          </div>
+          <h3>可视化原型替代文字猜想</h3>
+          <div class="role-split">
+            <div class="role-item"><span class="role-tag">PM 决策</span><br />要求“文字不好理解，给视觉交互图”，直接对比挑选最优方案</div>
+            <div class="role-item"><span class="role-tag">AI 产出</span><br />生成可点击双主题换肤、筛选抽屉、3D 魔方摇色子对比原型，一次定稿上线</div>
+          </div>
+        </article>
+
+        <article class="card ai-stage-card">
+          <div class="stage-top">
+            <span class="stage-no">03 · 全栈工程研发</span>
+            <span class="stage-metric">21,509 行手写代码</span>
+          </div>
+          <h3>客户端 + 云函数 + 安全规则</h3>
+          <div class="role-split">
+            <div class="role-item"><span class="role-tag">PM 决策</span><br />聚焦体验闭环与云开发轻量部署，拒绝冗余重依赖</div>
+            <div class="role-item"><span class="role-tag">AI 产出</span><br />完成 6 页面 + 9 云函数 + CloudBase 规则 + 原生 <code>TC3-HMAC-SHA256</code> 签名客户端</div>
+          </div>
+        </article>
+
+        <article class="card ai-stage-card">
+          <div class="stage-top">
+            <span class="stage-no">04 · 数据挖掘与性能优化</span>
+            <span class="stage-metric">7 类高德新字段</span>
+          </div>
+          <h3>盘活隐藏数据与丝滑体感</h3>
+          <div class="role-split">
+            <div class="role-item"><span class="role-tag">PM 决策</span><br />反馈“详情太单调 / 翻页有时只出 3 条 / 滚动等待久”</div>
+            <div class="role-item"><span class="role-tag">AI 产出</span><br />修复 <code>business.tag</code> 逗号 bug、接入 <code>indoor</code> 楼层与 <code>/v5/place/detail</code> 补全；实现 10 条补页与静默预加载</div>
+          </div>
+        </article>
+
+        <article class="card ai-stage-card">
+          <div class="stage-top">
+            <span class="stage-no">05 · 真机排障与测试守护</span>
+            <span class="stage-metric">365 条测试零失败</span>
+          </div>
+          <h3>微信生态深坑系统性清零</h3>
+          <div class="role-split">
+            <div class="role-item"><span class="role-tag">PM 决策</span><br />真实手机踩点并同步开发者工具与云函数报错日志</div>
+            <div class="role-item"><span class="role-tag">AI 产出</span><br />解决 iOS 同层输入、<code>setData(undefined)</code> 关不掉弹窗、SCF 保留变量前缀，用 24 个测试集守住契约</div>
+          </div>
+        </article>
+
+        <article class="card ai-stage-card">
+          <div class="stage-top">
+            <span class="stage-no">06 · 审核合规与宣发运营</span>
+            <span class="stage-metric">12-07 一次复审通过</span>
+          </div>
+          <h3>危机重构 + 提审 + 推广落地</h3>
+          <div class="role-split">
+            <div class="role-item"><span class="role-tag">PM 决策</span><br />权衡保留个人主体，采用“纯规则批量解析 + 基础 OCR”过审</div>
+            <div class="role-item"><span class="role-tag">AI 产出</span><br />1 天完成去 AI 重构、写入审核台账与防误改规则，并产出小红书宣传文案与本展示页</div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 三个高光协作案例 -->
+    <section id="cases" class="section">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">HIGHLIGHT CASE STUDIES</span>
+          <h2 class="section-title">三个最具代表性的「PM × AI 协作」实战案例</h2>
+          <p class="section-desc">点击切换以下 3 个真实项目转折点，查看 PM 与 AI 如何各自发力完成复杂交付。</p>
+        </div>
+      </div>
+
+      <div class="case-tabs" role="tablist">
+        <button type="button" class="case-tab active" data-case="case1">案例 1 · 4 套交互原型定乾坤</button>
+        <button type="button" class="case-tab" data-case="case2">案例 2 · 微信审核被拒 1 天逆转上线</button>
+        <button type="button" class="case-tab" data-case="case3">案例 3 · 深挖高德数据与真机排障</button>
+      </div>
+
+      <div class="card">
+        <div class="case-panel active" id="case1">
+          <span class="pain-badge">高光案例 01 · 从文字沟通到可视化决策</span>
+          <h3>用 4 套可交互 HTML 原型消除“风格审美与 3D 动效”沟通成本</h3>
+          <p>在打磨 V3 换肤、「帮你挑」筛选条、以及「替我拍板」升级成 3D 摇色子时，文字方案容易出现理解偏差。PM 提出“给我看视觉交互图”后，AI 直接交付可点击交互的多方案对照原型。</p>
+          <div class="case-columns">
+            <div class="case-subbox">
+              <h4>产出的 4 套交互式方案原型</h4>
+              <ul class="clean-list">
+                <li><strong>V3 双主题风格方案</strong>：对比确立「暖纸杂志 Editorial Bistro」与「多巴胺贴纸 Pop Zine」。</li>
+                <li><strong>帮你挑筛选压缩方案</strong>：对比选定顶部“3 快捷胶囊 + 抽屉收精细条件”。</li>
+                <li><strong>替我拍板交互对比</strong>：在弹窗/转盘/色子中选中方案 C「3D 摇色子」。</li>
+                <li><strong>3D 魔方构图精修</strong>：放大至 <code>200rpx</code> 6 面真实餐厅贴面魔方，停稳后展开为 Home 风 Hero 大卡（方案 1 + 策略 1）。</li>
+              </ul>
+            </div>
+            <div class="case-subbox">
+              <h4>实际产品收益</h4>
+              <ul class="clean-list">
+                <li><strong>零返工直出</strong>：看图选择后一次实现双主题 CSS 变量、<code>wx.vibrateShort</code> 震动反馈与防冒泡卡片跳转。</li>
+                <li><strong>全链路体验一致</strong>：最终在「帮你挑」全列表实现卡片直达详情、卡内按钮防误触。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="case-panel" id="case2">
+          <span class="pain-badge">高光案例 02 · 合规危机应对</span>
+          <h3>2026-12-04 微信审核「深度合成」驳回，1 天重构并于 12-07 复审过审</h3>
+          <p>项目早期上线过 LLM 识图与文案提取，但微信个人主体不开放「深度合成」类目。AI 配合 PM 在 1 个迭代内完成合规排查、折损评估、平替研发与提审全流程。</p>
+          <div class="case-columns">
+            <div class="case-subbox">
+              <h4>AI 排查与合规守线</h4>
+              <ul class="clean-list">
+                <li><strong>精准定位 4 处触发点</strong>：首页空态按钮 <code>AI 截图</code>、导入页双 AI Tab、设置页隐私文案、后台 <code>place-enrich</code> 异步富化。</li>
+                <li><strong>拒绝高风险投机</strong>：明确划定红线——禁止“只删字眼申诉误判”，禁止“过审后远程开关切换马甲”。</li>
+                <li><strong>跨会话长效保护</strong>：写入 <code>docs/wechat-review-issues.md</code> 与 <code>AGENTS.md</code>，确保后续任一新对话都不越线。</li>
+              </ul>
+            </div>
+            <div class="case-subbox">
+              <h4>零大模型平替组合拳</h4>
+              <ul class="clean-list">
+                <li><strong>纯正则批量解析</strong>：剪贴板一键读取、多行序号清单、多个 <code>【店名】</code>、<code>必点：xxx</code> 直接拆菜写入笔记。</li>
+                <li><strong>原生腾讯云基础 OCR</strong>：零新增 npm 包手写 <code>TC3-HMAC-SHA256</code> 接入通用印刷体识别，点选文字行搜店、<code>finally</code> 必删临时图。</li>
+                <li><strong>快速解决线上拦截</strong>：排查解决 SCF 禁止 <code>TENCENTCLOUD_</code> 变量前缀与 <code>SignedHeaders</code> 校验，<strong>12-07 正式发布</strong>。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="case-panel" id="case3">
+          <span class="pain-badge">高光案例 03 · 数据挖掘与深水区排障</span>
+          <h3>从高德 API 缝隙里挖出 7 类实用数据，系统性消除真机深坑</h3>
+          <p>PM 在使用中提出“详情页太单调、有没有招牌菜和评价”“上划加载有时 3 条有时 7 条”“发布后仍是旧版”等痛点，AI 深入源码与 API 文档逐项根治。</p>
+          <div class="case-columns">
+            <div class="case-subbox">
+              <h4>高德 V5 数据资产深挖</h4>
+              <ul class="clean-list">
+                <li><strong>修复招牌菜漏解析</strong>：原代码只按 <code>;</code> 拆分 <code>business.tag</code>，导致高德逗号分隔招牌菜粘连且详情页未渲染；修复后按多分隔符拆成独立招牌菜胶囊。</li>
+                <li><strong>解锁隐藏字段与缓存补全</strong>：升级 <code>show_fields=business,photos,indoor</code> 提取楼层 <code>truefloor</code>、行政区、别名、整周营业时间、特色词与图注，并接入 <code>/v5/place/detail</code> 7 天缓存补全老门店。</li>
+                <li><strong>详情页 6 模块升级</strong>：增加全屏大图预览、紧凑静态导航小地图、一键复制地址、整周时间切换、多电话选择拨打。</li>
+              </ul>
+            </div>
+            <div class="case-subbox">
+              <h4>关键真机问题根治</h4>
+              <ul class="clean-list">
+                <li><strong>10 条稳定分页 + 预加载</strong>：<code>excludePoiIds</code> 跨轮补足 10 条 + 后台静默预取下一批。</li>
+                <li><strong>平台兼容细节</strong>：修复 <code>setData({ pickedItem: undefined })</code> 弹窗关不掉、iOS 同层输入框闪烁、HTTP 图片转 HTTPS 兜底，并接入 <code>wx.getUpdateManager()</code>。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 真机截图画廊 -->
+    <section id="gallery" class="section">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">REAL DEVICE SCREENSHOTS</span>
+          <h2 class="section-title">真机界面预览（点击任意截图放大查看）</h2>
+          <p class="section-desc">以下均来自微信真机实拍截图（随仓库版本保留；导入与魔方已持续演进升级）。</p>
+        </div>
+      </div>
+
+      <div class="gallery-grid" id="galleryGrid">
+        <figure class="shot-card" data-src="screenshots/home-list.jpg" data-title="想吃首页 · 列表视图：距离排序与 Hero「今晚就吃它」卡片">
+          <div class="shot-img-wrap"><img src="screenshots/home-list.jpg" alt="想吃首页列表视图" loading="lazy" /></div>
+          <figcaption class="shot-title">想吃首页 · 列表视图</figcaption>
+          <div class="shot-cap">距离最近大卡、缩略图与必点菜预览</div>
+        </figure>
+        <figure class="shot-card" data-src="screenshots/home-map.jpg" data-title="想吃首页 · 地图视图：附近收藏标点与底部浮卡">
+          <div class="shot-img-wrap"><img src="screenshots/home-map.jpg" alt="想吃首页地图视图" loading="lazy" /></div>
+          <figcaption class="shot-title">想吃首页 · 地图视图</figcaption>
+          <div class="shot-cap">气泡标点、状态角标与快捷导航</div>
+        </figure>
+        <figure class="shot-card" data-src="screenshots/recommend-list.jpg" data-title="帮你挑 · 附近推荐：8 大场景、快捷胶囊与可解释推荐">
+          <div class="shot-img-wrap"><img src="screenshots/recommend-list.jpg" alt="帮你挑附近推荐" loading="lazy" /></div>
+          <figcaption class="shot-title">帮你挑 · 附近推荐</figcaption>
+          <div class="shot-cap">场景胶囊、Top1 匹配度与出行耗时</div>
+        </figure>
+        <figure class="shot-card" data-src="screenshots/recommend-pick.jpg" data-title="帮你挑 · 替我拍板：随机抽选（现已升级为 3D 餐厅魔方）">
+          <div class="shot-img-wrap"><img src="screenshots/recommend-pick.jpg" alt="帮你挑替我拍板" loading="lazy" /></div>
+          <figcaption class="shot-title">帮你挑 · 替我拍板</figcaption>
+          <div class="shot-cap">现已升级为 6 面真实餐厅 3D 魔方</div>
+        </figure>
+        <figure class="shot-card" data-src="screenshots/place-detail.jpg" data-title="餐厅详情：公开档案与仅本人可见的美食笔记隔离展示">
+          <div class="shot-img-wrap"><img src="screenshots/place-detail.jpg" alt="餐厅详情页" loading="lazy" /></div>
+          <figcaption class="shot-title">餐厅详情与笔记</figcaption>
+          <div class="shot-cap">公私隔离，现已补齐高德招牌菜与楼层</div>
+        </figure>
+        <figure class="shot-card" data-src="screenshots/import-screenshot.png" data-title="导入想吃：现已升级为纯规则多店清单解析 + 印刷体 OCR 选行">
+          <div class="shot-img-wrap"><img src="screenshots/import-screenshot.png" alt="导入想吃" loading="lazy" /></div>
+          <figcaption class="shot-title">导入想吃 · 分店勾选</figcaption>
+          <div class="shot-cap">合规升级：纯规则清单 + 印刷体 OCR</div>
+        </figure>
+        <figure class="shot-card" data-src="screenshots/settings-editorial.jpg" data-title="我的 · 暖纸杂志主题（Editorial Bistro）与个人美食资产看板">
+          <div class="shot-img-wrap"><img src="screenshots/settings-editorial.jpg" alt="暖纸杂志主题" loading="lazy" /></div>
+          <figcaption class="shot-title">我的 · 暖纸杂志主题</figcaption>
+          <div class="shot-cap">Bento 美食资产统计与暖纸排版</div>
+        </figure>
+        <figure class="shot-card" data-src="screenshots/settings-dopamine.jpg" data-title="我的 · 多巴胺贴纸主题（Pop Zine）与双主题即时切换">
+          <div class="shot-img-wrap"><img src="screenshots/settings-dopamine.jpg" alt="多巴胺贴纸主题" loading="lazy" /></div>
+          <figcaption class="shot-title">我的 · 多巴胺贴纸主题</figcaption>
+          <div class="shot-cap">高饱和奶油底 + 墨黑硬阴影潮玩风格</div>
+        </figure>
+      </div>
+    </section>
+
+    <!-- 演进路线与方法论 -->
+    <section id="timeline" class="section">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">ROADMAP &amp; PLAYBOOK</span>
+          <h2 class="section-title">产品演进路线与人机协作方法论</h2>
+          <p class="section-desc">从 2026-08 MVP 验证到 2026-12-07 正式过审上线，我们总结出 4 条可复用的 PM × AI 协作准则。</p>
+        </div>
+      </div>
+
+      <div class="timeline">
+        <div class="tl-item">
+          <span class="tl-ver">V1 · 8月–9月</span>
+          <h3>核心闭环与安全底线</h3>
+          <p class="flow-detail">完成收藏排序、脱敏分享（<code>v=1&amp;poiId</code>）、防 SSRF 链接解析、路线并发限流与事务型账号注销；打通定位权限过审。</p>
+        </div>
+        <div class="tl-item">
+          <span class="tl-ver">V2 · 12月初</span>
+          <h3>体验重构与双源融合</h3>
+          <p class="flow-detail">落地首页地图/列表双视图、冷启动快照、高德+腾讯双源 POI 融合、8 大推荐场景、筛选抽屉与个人美食资产看板。</p>
+        </div>
+        <div class="tl-item">
+          <span class="tl-ver">V3 · 12月4日–5日</span>
+          <h3>双主题与 3D 魔方打磨</h3>
+          <p class="flow-detail">上线双主题设计令牌、10 条稳定分页 + 静默预加载、3D 餐厅魔方拍板、卡片直达详情、高德 V5 招牌菜与楼层深挖。</p>
+        </div>
+        <div class="tl-item">
+          <span class="tl-ver">Release · 12月7日</span>
+          <h3>合规重构与正式发布</h3>
+          <p class="flow-detail">落地纯规则多店清单解析 + 腾讯云基础 OCR，接入 <code>wx.getUpdateManager()</code>，一次通过微信审核正式上线。</p>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top: 22px;">
+        <div class="card">
+          <span class="pain-badge">原则 01</span>
+          <h3>PM 守住问题定义、权衡与合规底线</h3>
+          <p>AI 能写出 10 种实现，但只有产品经理清楚“用户此刻最在意距离而不是虚假评分”“个人主体不能碰灰色开关”。清晰的目标与边界约束是高质量产出的前提。</p>
+        </div>
+        <div class="card">
+          <span class="pain-badge">原则 02</span>
+          <h3>主观交互先出可视化原型，再写业务代码</h3>
+          <p>动画节奏、配色和信息层级很难靠纯文字对齐。让 AI 先生成可交互 HTML 原型做直观选择题，能把前端大幅返工压缩到最小。</p>
+        </div>
+        <div class="card">
+          <span class="pain-badge">原则 03</span>
+          <h3>用自动化契约测试给高频 AI 迭代上保险</h3>
+          <p>61 次提交里能大胆做多轮大重构而不踩坏旧逻辑，全靠 24 个测试文件、365 条覆盖隐私隔离、权重公式与 WXML 契约的自动化测试。</p>
+        </div>
+        <div class="card">
+          <span class="pain-badge">原则 04</span>
+          <h3>把每次踩坑固化为仓库级“长期记忆”</h3>
+          <p>把微信 SCF 变量前缀限制、iOS 输入框坑与审核整改台账写入 <code>AGENTS.md</code> 和 <code>docs/</code>，跨任何会话都不会丢上下文。</p>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <div>最想吃啥（微信小程序）· 产品经理视角项目介绍与 AI 产出全景</div>
+      <div>配套 Markdown 版：<a href="pm-project-overview.md" style="text-decoration: underline;">docs/pm-project-overview.md</a> · <a href="../README.md" style="text-decoration: underline;">README.md</a></div>
+    </footer>
+  </main>
+
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="截图预览">
+    <div class="lightbox-inner">
+      <img id="lightboxImg" src="" alt="" />
+      <div class="lightbox-caption" id="lightboxCaption"></div>
+      <button class="lightbox-close" type="button" id="lightboxClose">关闭预览 (ESC)</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      // 1. 双主题即时切换
+      const body = document.body
+      const themeButtons = Array.from(document.querySelectorAll('.theme-btn'))
+      themeButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const next = btn.getAttribute('data-theme') === 'popzine' ? 'popzine' : 'editorial'
+          body.classList.remove('theme-editorial', 'theme-popzine')
+          body.classList.add('theme-' + next)
+          themeButtons.forEach(item => item.classList.toggle('active', item === btn))
+        })
+      })
+
+      // 2. 推荐权重透明重归一化交互演示
+      const BASE_WEIGHTS = [
+        { key: 'category', label: '品类匹配', weight: 35 },
+        { key: 'distance', label: '距离 / 路程', weight: 30 },
+        { key: 'rating', label: '高德评分', weight: 20 },
+        { key: 'budget', label: '预算匹配', weight: 10 },
+        { key: 'completeness', label: '资料完整', weight: 5 },
+      ]
+      const activeDims = new Set(BASE_WEIGHTS.map(item => item.key))
+      const barsRoot = document.getElementById('weightBars')
+      const toggleButtons = Array.from(document.querySelectorAll('.sim-toggle'))
+
+      function renderWeights() {
+        const total = BASE_WEIGHTS.reduce((sum, item) => sum + (activeDims.has(item.key) ? item.weight : 0), 0)
+        barsRoot.innerHTML = BASE_WEIGHTS.map(item => {
+          const on = activeDims.has(item.key)
+          const pct = on && total > 0 ? Math.round((item.weight / total) * 1000) / 10 : 0
+          return (
+            '<div class="w-row ' + (on ? '' : 'missing') + '">' +
+              '<span class="w-label">' + item.label + '</span>' +
+              '<div class="w-track"><div class="w-fill" style="width:' + pct + '%;opacity:' + (on ? 1 : 0.2) + '"></div></div>' +
+              '<span class="w-pct">' + (on ? pct.toFixed(1).replace(/\.0$/, '') + '%' : '缺失') + '</span>' +
+            '</div>'
+          )
+        }).join('')
+      }
+
+      toggleButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const dim = btn.getAttribute('data-dim')
+          if (!dim) return
+          if (activeDims.has(dim)) {
+            if (activeDims.size <= 1) return
+            activeDims.delete(dim)
+            btn.classList.remove('on')
+          } else {
+            activeDims.add(dim)
+            btn.classList.add('on')
+          }
+          renderWeights()
+        })
+      })
+      renderWeights()
+
+      // 3. 高光案例 Tab 切换
+      const caseTabs = Array.from(document.querySelectorAll('.case-tab'))
+      const casePanels = Array.from(document.querySelectorAll('.case-panel'))
+      caseTabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+          const targetId = tab.getAttribute('data-case')
+          caseTabs.forEach(item => item.classList.toggle('active', item === tab))
+          casePanels.forEach(panel => panel.classList.toggle('active', panel.id === targetId))
+        })
+      })
+
+      // 4. 截图 Lightbox 预览
+      const lightbox = document.getElementById('lightbox')
+      const lightboxImg = document.getElementById('lightboxImg')
+      const lightboxCaption = document.getElementById('lightboxCaption')
+      const lightboxClose = document.getElementById('lightboxClose')
+      const cards = Array.from(document.querySelectorAll('.shot-card'))
+
+      function closeLightbox() {
+        lightbox.classList.remove('open')
+        lightboxImg.removeAttribute('src')
+      }
+
+      cards.forEach(card => {
+        card.addEventListener('click', () => {
+          const src = card.getAttribute('data-src')
+          const title = card.getAttribute('data-title') || ''
+          if (!src) return
+          lightboxImg.setAttribute('src', src)
+          lightboxImg.setAttribute('alt', title)
+          lightboxCaption.textContent = title
+          lightbox.classList.add('open')
+        })
+      })
+
+      lightboxClose.addEventListener('click', closeLightbox)
+      lightbox.addEventListener('click', event => {
+        if (event.target === lightbox) closeLightbox()
+      })
+      document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && lightbox.classList.contains('open')) closeLightbox()
+      })
+    })()
+  </script>
+</body>
+</html>

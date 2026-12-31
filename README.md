@@ -209,6 +209,7 @@ npm run build --prefix cloudfunctions/<name>  # 构建单个云函数（tsc 产�
 
 ## 相关文档
 
+- [产品经理视角项目介绍与 AI 产出复盘（Markdown / 交互网页版）](docs/pm-project-overview.md) — 从产品定位、核心取舍到人机协作全周期产出复盘（另附独立展示页 [pm-project-overview.html](docs/pm-project-overview.html)）
 - [设计规格](docs/superpowers/specs/2026-08-17-nearby-food-mini-program-design.md) — 产品目标、推荐规则、架构与验收标准
 - [实施计划](docs/superpowers/plans/2026-08-17-nearby-food-mini-program.md)
 - [提审功能清单](docs/review-feature-list.md) — 微信提审版本描述、测试路径与定位/OCR 说明
